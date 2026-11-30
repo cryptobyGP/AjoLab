@@ -41,6 +41,25 @@ async function email(user, rc) {
   const ok = /^(successful|success|received)$/i.test(rc.status || 'Successful');
   const rows = [['Receipt', rc.id], ['Date', new Date(rc.at).toUTCString()], rc.circleName && ['Circle', rc.circleName],
     rc.amount != null && ['Amount', ngn(rc.amount)], ['Reference', rc.reference || rc.id], ['Status', rc.status]].filter(Boolean);
+  // Deposits and withdrawals get the friendly layout: "You got paid! 💸 ₦5,000 just landed", "Deposit Successful  Hi Ada! Great news! ..."
+  const kindOf = rc.kind === 'fund' || rc.kind === 'payout' ? 'in' : rc.kind === 'withdraw' ? 'out' : '';
+  if (kindOf) {
+    const first = esc((user.name || '').trim().split(/\s+/)[0] || 'there'), amt = rc.amount != null ? ngn(rc.amount) : '';
+    const toWallet = /wallet/i.test(rc.title);
+    const head = kindOf === 'in' ? (ok ? (rc.kind === 'payout' ? 'Payout Successful' : 'Deposit Successful') : 'Deposit ' + esc(rc.status)) : (ok ? 'Withdrawal Successful' : 'Withdrawal ' + esc(rc.status));
+    const subject = kindOf === 'in' ? `You got paid! 💸 ${amt} just landed` : ok ? `Money sent! ${toWallet ? '🚀' : '🏦'} ${amt} is on its way` : `Withdrawal failed ⚠️ ${amt} is back in your balance`;
+    const intro = `Hi ${first}! ${ok ? 'Great news! ' : ''}`;
+    const rows2 = rows.filter(([k]) => k !== 'Status');
+    const html2 = `<div style="background:#f3f8f5;padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:480px;margin:auto;background:#ffffff;border-radius:20px;overflow:hidden;color:#111">
+      <div style="background:#0b0f0d;padding:22px 24px;text-align:center"><img src="${SITE}/logo-email.png" width="48" height="48" alt="AjoLabs" style="display:block;margin:0 auto 8px;border-radius:14px"><div style="color:#fff;font-size:17px;font-weight:bold">AjoLabs</div></div>
+      <div style="padding:24px"><div style="display:inline-block;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:bold;margin-bottom:12px;background:${ok ? '#e3f8ec' : '#fde8e8'};color:${ok ? '#0a7a3d' : '#b42318'}">${head}</div>
+      <p style="color:#222;font-size:16px;line-height:1.55;margin:0 0 18px">${intro}${esc(rc.summary)}</p>
+      <table style="width:100%;border-collapse:collapse">${rows2.map(([k, v]) => `<tr><td style="padding:10px 0;color:#7a8a82;font-size:13px;border-top:1px solid #e6eeea">${esc(k)}</td><td style="padding:10px 0;text-align:right;border-top:1px solid #e6eeea;font-size:14px;color:#0b1a12;word-break:break-all">${esc(v)}</td></tr>`).join('')}</table>
+      <p style="margin:22px 0 4px"><a href="${esc(SITE)}" style="display:inline-block;background:#3fd68b;color:#0b1a12;padding:12px 22px;border-radius:99px;text-decoration:none;font-weight:bold">Open AjoLabs</a></p>
+      <p style="color:#888;font-size:12px;margin:16px 0 0">AjoLabs runs on Paga’s sandbox with test money.</p></div></div></div>`;
+    const text2 = `${head}\n${intro}${rc.summary}\n\n` + rows2.map(([k, v]) => `${k}: ${v}`).join('\n');
+    return sendMail({ from: FROM, to: [user.email], subject, html: html2, text: text2 }, 'email');
+  }
   const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#111">
     <div style="display:inline-block;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:bold;margin-bottom:10px;background:${ok ? '#e3f8ec' : '#fde8e8'};color:${ok ? '#0a7a3d' : '#b42318'}">${ok ? 'Successful' : esc(rc.status)}</div><h2 style="margin:0 0 6px">${esc(rc.title)}</h2><p style="color:#555;margin:0 0 18px">${esc(rc.summary)}</p>
     <table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="padding:8px 0;color:#666;border-top:1px solid #eee">${esc(k)}</td><td style="padding:8px 0;text-align:right;border-top:1px solid #eee">${esc(v)}</td></tr>`).join('')}</table>
