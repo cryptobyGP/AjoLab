@@ -56,9 +56,16 @@ function userByAccount(number) { return Object.values(db.users).find(u => u.acco
 async function account(uid) {
   const u = getUser(uid);
   if (paga.MODE !== 'mock' && u.account && /\(test\)/i.test(u.account.bank || '')) u.account = null;   // a fake account saved in test mode: make a real one
-  if (!u.account) { if (!u.name) throw new Error('Add your name first'); u.account = await paga.createAccount({ uid, name: u.name, email: u.email, phone: u.phone }); save(); }
+  if (!u.account) {
+    if (!u.name) throw new Error('Add your name first');
+    u.account = await paga.createAccount({ uid, name: u.name, email: u.email, phone: u.phone });
+    if (!u.welcomed) { u.welcomed = Date.now(); notify.welcome(u, u.account).catch(() => {}); }   // new user: welcome email with their account number
+    save();
+  }
   return pub(u);
 }
+// Called after sign-up details are saved: make the account number now so the welcome email goes out straight away.
+function welcome(uid) { const u = getUser(uid); if (u.account || u.welcomed || !u.name) return Promise.resolve(); return account(uid).catch(() => {}); }
 // Called when Paga confirms a transfer into a user's account (or by the mock). Safe to call twice.
 function fund(uid, amount, reference) {
   const u = getUser(uid); amount = Math.floor(Number(amount)); reference = reference || 'fund-' + id(5);
@@ -464,4 +471,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
+module.exports = { feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };

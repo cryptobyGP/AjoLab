@@ -151,6 +151,7 @@ async function fill() {
     assert.equal(circle.feeStatus().claimable, 0); assert.throws(() => circle.claimFees(U(0)), /Nothing to claim/, 'cannot claim twice');
     assert.equal(owner.receipts[0].title, 'Fees claimed'); }
   assert.ok(/WALLET PAYOUT OK/.test(require('child_process').execFileSync('node', ['test-send.js']).toString()), 'Wallet payout checks');
+  assert.ok(/WELCOME EMAIL OK/.test(require('child_process').execFileSync('node', ['test-welcome.js']).toString()), 'Welcome email checks');
   assert.ok(/SOLANA VERIFY OK/.test(require('child_process').execFileSync('node', ['test-sol.js']).toString()), 'Solana payment checks');
   console.log(logs(c).map(x => '- ' + x).join('\n')); console.log('\nALL PASSED');
   require('fs').rmSync('./test-data.json', { force: true });

@@ -101,7 +101,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (m === 'GET' && p === '/api/banks') return send(res, 200, await paga.banks());
       if (m === 'GET' && p === '/api/me') return send(res, 200, circle.pub(circle.getUser(uid)));
-      if (m === 'POST' && p === '/api/me') return send(res, 200, circle.profile(uid, await json(req)));
+      if (m === 'POST' && p === '/api/me') { const out = circle.profile(uid, await json(req)); circle.welcome(uid); return send(res, 200, out); }
       if (m === 'POST' && p === '/api/me/read') { const u = circle.getUser(uid); u.notes.forEach(n => (n.read = true)); require('./store').save(); return send(res, 200, circle.pub(u)); }
       if (m === 'POST' && p === '/api/checkout') return send(res, 200, await circle.startCheckout(uid, (await json(req)).amount));
       if (m === 'GET' && p === '/api/wallet/balances') { const u = circle.getUser(uid); if (!u.sol) throw new Error('Connect a wallet first'); return send(res, 200, await sol.balances(u.sol.address)); }

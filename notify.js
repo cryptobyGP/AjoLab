@@ -64,4 +64,23 @@ async function otp(user, code, purpose) {
   return sendMail({ from: FROM, to: [user.email], subject: `${code} is your AjoLabs code`, html, text: `Your AjoLabs code: ${code} (expires in 10 minutes)` }, 'otp email');
 }
 
-module.exports = { email, otp, reminder, enabled: ON };
+// Welcome email: sent once, right after a new user's own account number is created.
+// The logo is a hosted PNG (email apps block inline images and SVG).
+const SITE = (process.env.PUBLIC_URL || 'https://ajolab.onrender.com').replace(/\/$/, '');
+async function welcome(user, acc) {
+  if (!ON || !user.email || user.email.startsWith('demo:') || !acc) return false;
+  const first = esc((user.name || '').trim().split(/\s+/)[0] || 'there');
+  const aid = String(user.uid || '').replace(/^did:privy:/, '');
+  const row = (k, v, big) => `<tr><td style="padding:12px 0;color:#7a8a82;font-size:13px;border-top:1px solid #e6eeea">${k}</td><td style="padding:12px 0;text-align:right;border-top:1px solid #e6eeea;${big ? 'font-size:22px;letter-spacing:1px;font-weight:bold;color:#0b1a12' : 'font-size:13px;color:#0b1a12;word-break:break-all'}">${v}</td></tr>`;
+  const html = `<div style="background:#f3f8f5;padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:480px;margin:auto;background:#ffffff;border-radius:20px;overflow:hidden;color:#111">
+    <div style="background:#0b0f0d;padding:28px 24px;text-align:center"><img src="${SITE}/logo-email.png" width="64" height="64" alt="AjoLabs" style="display:block;margin:0 auto 12px;border-radius:18px"><div style="color:#ffffff;font-size:20px;font-weight:bold">AjoLabs</div><div style="color:#3fd68b;font-size:13px;margin-top:4px">Save together. Get paid safely.</div></div>
+    <div style="padding:26px 24px"><h2 style="margin:0 0 8px;font-size:22px">Welcome, ${first}</h2>
+    <p style="color:#555;line-height:1.5;margin:0 0 18px">Your AjoLabs account is ready. Send naira to the account number below from any bank app and it lands in your AjoLabs balance.</p>
+    <table style="width:100%;border-collapse:collapse;margin-bottom:6px">${row('Account number', esc(acc.number), true)}${row('Bank', esc(acc.bank || 'Paga'))}${row('Account name', esc(acc.name || user.name || ''))}${row('Account ID', esc(aid))}</table>
+    <p style="margin:22px 0 6px"><a href="${esc(SITE)}" style="display:inline-block;background:#3fd68b;color:#0b1a12;padding:13px 24px;border-radius:99px;text-decoration:none;font-weight:bold">Open AjoLabs</a></p>
+    <p style="color:#888;font-size:12px;line-height:1.5;margin:18px 0 0">Keep your Account ID handy if you ever need help from us. AjoLabs runs on Paga’s sandbox with test money.</p></div></div></div>`;
+  const text = `Welcome to AjoLabs, ${(user.name || '').trim().split(/\s+/)[0] || 'there'}\n\nAccount number: ${acc.number}\nBank: ${acc.bank || 'Paga'}\nAccount name: ${acc.name || user.name || ''}\nAccount ID: ${aid}\n\nOpen AjoLabs: ${SITE}`;
+  return sendMail({ from: FROM, to: [user.email], subject: 'Welcome to AjoLabs · your account number', html, text }, 'welcome email');
+}
+
+module.exports = { email, otp, reminder, welcome, enabled: ON };
