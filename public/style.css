@@ -721,3 +721,15 @@ img.paga{height:26px;width:26px;border-radius:7px;display:block}
 @keyframes hfall{0%{opacity:0;transform:translateY(0) rotate(0)}10%{opacity:.9}100%{opacity:0;transform:translateY(105vh) rotate(540deg)}}
 @media (prefers-reduced-motion:reduce){#hello *{animation:none!important;opacity:1!important;transform:none!important}.hcoins{display:none}}
 .hant{animation:hpulse 1s ease-in-out infinite;transform-origin:120px 15px;transform-box:view-box}@keyframes hpulse{50%{transform:scale(1.25)}}
+
+.hmascot{width:min(74vw,300px)}
+.wfig{transform-origin:150px 320px;transform-box:view-box;animation:wup .65s cubic-bezier(.3,1.4,.5,1) .05s both}
+.wwave{transform-origin:208px 244px;transform-box:view-box;animation:wwv .7s ease-in-out .7s 2}
+.wblink{transform-origin:150px 138px;transform-box:view-box;animation:hblink 1.6s ease-in-out 1s infinite}
+.wsp1,.wsp2{transform-box:fill-box;transform-origin:center;animation:wtw 1s ease-in-out infinite}.wsp2{animation-delay:.4s}
+.hh small{display:block;font-size:17px;font-weight:600;color:#b7cfc3;letter-spacing:0;margin-bottom:4px}
+.hh small span{color:#3fd68b}
+@keyframes wup{from{opacity:0;transform:translateY(60px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes wwv{0%,100%{transform:rotate(0)}35%{transform:rotate(-14deg)}70%{transform:rotate(9deg)}}
+@keyframes wtw{0%,100%{transform:scale(.6);opacity:.5}50%{transform:scale(1.15);opacity:1}}
+.hh{margin-top:32px!important}.hmascot{margin-bottom:0}
