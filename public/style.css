@@ -733,3 +733,20 @@ img.paga{height:26px;width:26px;border-radius:7px;display:block}
 @keyframes wwv{0%,100%{transform:rotate(0)}35%{transform:rotate(-14deg)}70%{transform:rotate(9deg)}}
 @keyframes wtw{0%,100%{transform:scale(.6);opacity:.5}50%{transform:scale(1.15);opacity:1}}
 .hh{margin-top:32px!important}.hmascot{margin-bottom:0}
+
+/* support chat */
+.chatopen{display:block;width:100%;margin:0 0 6px;padding:10px 12px;border-radius:12px;border:0;background:var(--green);color:#0b1a12;font:inherit;font-weight:600;cursor:pointer}
+.hdot{position:relative}.hdot::after{content:"";position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#ff5d5d;box-shadow:0 0 0 2px var(--s1)}
+.chathead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.chathead h2{margin:0}
+.chatlog{margin:14px 0 10px;height:min(46vh,380px);overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:2px 2px 2px 0;scroll-behavior:smooth}
+.cb{max-width:84%;padding:9px 12px;border-radius:16px;font-size:14.5px;line-height:1.4;display:flex;flex-direction:column;gap:2px;word-break:break-word}
+.cb span{white-space:pre-wrap}.cb small{font-size:11px;opacity:.7;font-weight:600;letter-spacing:.02em}.cb time{font-size:10.5px;opacity:.55;align-self:flex-end}
+.cb.me{align-self:flex-end;background:#3fd68b;color:#0b1a12;border-bottom-right-radius:5px}
+.cb.bot{align-self:flex-start;background:var(--s2,#1d2327);color:var(--hi,#fff);border-bottom-left-radius:5px}
+.cb.team{align-self:flex-start;background:#0b1a12;color:#fff;border:1px solid #3fd68b;border-bottom-left-radius:5px}
+.cb.team small{color:#3fd68b;opacity:1}
+.chatq{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.chatq[hidden]{display:none}
+.chatq button{border:1px solid var(--line2);background:transparent;color:var(--soft,#cfd8d3);border-radius:99px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+.chatform{display:flex;gap:8px;align-items:flex-end}.chatform textarea{flex:1;resize:none;min-height:44px;max-height:110px;margin:0;padding:11px 14px;border-radius:22px}
+.chatform .pill{flex:none;padding:12px 20px}
+.chatform textarea{border:1px solid var(--line);font-family:inherit;font-size:16px;background:var(--panel2);color:var(--hi);line-height:1.35}.chatform textarea:focus{outline:0;border-color:var(--green)}

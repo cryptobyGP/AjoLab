@@ -1,6 +1,6 @@
 // Zero-dependency server: API + webhook + static UI from ./public
 const http = require('http'), fs = require('fs'), path = require('path');
-const paga = require('./paga'), circle = require('./circle'), auth = require('./auth'), notify = require('./notify'), otp = require('./otp'), sol = require('./sol'), connector = require('./connector'), admin = require('./admin'), feed = require('./feed');
+const paga = require('./paga'), circle = require('./circle'), auth = require('./auth'), notify = require('./notify'), otp = require('./otp'), sol = require('./sol'), connector = require('./connector'), admin = require('./admin'), feed = require('./feed'), chat = require('./chat');
 const PORT = process.env.PORT || 3000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };
 
@@ -103,9 +103,17 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/admin/empties') return send(res, 200, admin.empties());
         if (m === 'POST' && p === '/api/admin/post') return send(res, 200, await feed.add(uid, JSON.parse((await readBig(req)) || '{}')));
         if (m === 'POST' && p === '/api/admin/post/delete') return send(res, 200, await feed.remove((await json(req)).id));
+        if (p === '/api/admin/chats') return send(res, 200, { chats: chat.inbox(), waiting: chat.ownerUnreadTotal() });
+        if (p === '/api/admin/chat') return send(res, 200, await chat.ownerThread(url.searchParams.get('uid')));
+        if (m === 'POST' && p === '/api/admin/chat/reply') { const b = await json(req); return send(res, 200, await chat.ownerReply(b.uid, b.text)); }
+        if (m === 'POST' && p === '/api/admin/chat/takeover') return send(res, 200, await chat.takeOver((await json(req)).uid));
+        if (m === 'POST' && p === '/api/admin/chat/close') return send(res, 200, await chat.close((await json(req)).uid));
         if (m === 'POST' && p === '/api/admin/cleanup') return send(res, 200, admin.cleanup((await json(req)).ids));
         return send(res, 404, { error: 'not found' });
       }
+      if (m === 'GET' && p === '/api/chat') return send(res, 200, await chat.thread(uid, url.searchParams.get('open') === '1'));
+      if (m === 'GET' && p === '/api/chat/unread') return send(res, 200, { unread: chat.unread(uid) });
+      if (m === 'POST' && p === '/api/chat') { const u = circle.getUser(uid); return send(res, 200, await chat.send(uid, u, (await json(req)).text)); }
       if (m === 'GET' && p === '/api/feed') return send(res, 200, feed.list());
       if (m === 'GET' && p === '/api/banks') return send(res, 200, await paga.banks());
       if (m === 'GET' && p === '/api/me') return send(res, 200, circle.pub(circle.getUser(uid)));

@@ -144,6 +144,56 @@ function showHello(name){
   setTimeout(close,2650);   // gone after 3 seconds in total (the fade-out takes the last 0.35s)
 }
 
+
+/* ---------- support chat: a bot holds the user until the owner takes over ---------- */
+let CHAT_SIG="", CHAT_TIMER=0;
+const chatOpen=()=>!!$("#chatLog")&&$("#sheet").classList.contains("on");
+function chatBubble(m){
+  const who=m.from==="user"?"me":m.from==="owner"?"team":"bot";
+  return '<div class="cb '+who+'">'+(who==="me"?"":'<small>'+(who==="team"?"AjoLabs team":"Assistant")+'</small>')+'<span>'+esc(m.text)+'</span><time>'+new Date(m.at).toLocaleTimeString("en-NG",{hour:"numeric",minute:"2-digit"})+'</time></div>';
+}
+function chatDraw(t,force){
+  const log=$("#chatLog"); if(!log) return;
+  const sig=t.messages.length+":"+(t.messages.at(-1)||{}).id+":"+t.status; if(!force&&sig===CHAT_SIG) return; CHAT_SIG=sig;
+  const atEnd=log.scrollHeight-log.scrollTop-log.clientHeight<80||force;
+  log.innerHTML=t.messages.map(chatBubble).join("");
+  const sub=$("#chatSub"); if(sub) sub.textContent=t.status==="human"?"You are talking to the AjoLabs team":t.status==="closed"?"Marked solved":"Our assistant is helping. The team replies when online.";
+  const q=$("#chatQuick"); if(q) q.hidden=t.status==="human";
+  if(atEnd) log.scrollTop=log.scrollHeight;
+}
+async function chatPoll(){
+  if(!chatOpen()){ clearInterval(CHAT_TIMER); CHAT_TIMER=0; return; }
+  try{ chatDraw(await api("/api/chat?open=1")); }catch(e){}
+}
+async function chatSend(text){
+  text=(text||"").trim(); if(!text) return;
+  const box=$("#chatText"), btn=$("#chatSend"), err=$("#chatErr"); err.textContent=""; btn.disabled=true;
+  try{ chatDraw(await api("/api/chat",{body:{text}}),true); box.value=""; box.style.height=""; }catch(e){ err.textContent=e.message; }
+  btn.disabled=false; box.focus();
+}
+async function openChat(){
+  if(!ME){ showWelcome(); return; }
+  $("#helpPop").hidden=true; CHAT_SIG="";
+  sheet('<div class="chathead"><div><h2>Chat with AjoLabs</h2><p id="chatSub" class="alede" style="margin:2px 0 0">Loading...</p></div><button class="xbtn" id="chatX" aria-label="Close chat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>'+
+    '<div class="chatlog" id="chatLog" aria-live="polite"></div>'+
+    '<div class="chatq" id="chatQuick"></div><div class="err" id="chatErr" style="color:var(--bad);font-size:13px;min-height:0"></div>'+
+    '<form class="chatform" id="chatForm"><textarea id="chatText" rows="1" maxlength="600" placeholder="Type your message" aria-label="Your message"></textarea><button class="pill" id="chatSend" aria-label="Send">Send</button></form>',
+   ()=>{
+     $("#chatX").onclick=closeSheet;
+     $("#chatForm").onsubmit=e=>{ e.preventDefault(); chatSend($("#chatText").value); };
+     $("#chatText").onkeydown=e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); chatSend(e.target.value); } };
+     $("#chatText").oninput=e=>{ e.target.style.height="auto"; e.target.style.height=Math.min(e.target.scrollHeight,110)+"px"; };
+   });
+  try{ const t=await api("/api/chat?open=1"); $("#chatQuick").innerHTML=t.quick.map(q=>'<button type="button">'+esc(q)+'</button>').join(""); $$("#chatQuick button").forEach(b=>b.onclick=()=>chatSend(b.textContent)); chatDraw(t,true); }
+  catch(e){ $("#chatSub").textContent="Could not load the chat. Try again."; }
+  setChatDot(0);
+  clearInterval(CHAT_TIMER); CHAT_TIMER=setInterval(chatPoll,4000);
+}
+function setChatDot(n){ const b=$("#helpBtn"); if(b) b.classList.toggle("hdot",n>0); }
+async function chatUnreadCheck(){ if(!ME||chatOpen()) return; try{ const r=await api("/api/chat/unread"); setChatDot(r.unread); }catch(e){} }
+document.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest("#chatOpen")) openChat(); });
+setInterval(chatUnreadCheck,45000); setTimeout(chatUnreadCheck,4000);
+
 /* ---------- hero demo: watch a round ---------- */
 const demo={size:5,amt:5000,members:NAMES.slice(0,5),round:1,paid:new Set(),late:new Set(),active:true,done:false};
 const heroOrbit=new Orbit($("#heroCanvas"),()=>demo,()=>!appEl.classList.contains("on"));

@@ -36,12 +36,40 @@
     (async()=>{ try{ const l=await api("/api/feed"); $p("pList").innerHTML=l.length?'<div class="sub" style="margin-bottom:6px">Live posts</div>'+l.map(p=>'<div class="row"><span>'+esc(p.text.length>90?p.text.slice(0,90)+"…":p.text)+'<small>'+T(p.at)+(p.link?" · X link":"")+(p.image?" · picture":"")+'</small></span><button class="x" data-del="'+p.id+'" style="position:static;float:none;white-space:nowrap">Delete</button></div>').join(""):'<div class="sub">No posts yet.</div>';
         box.querySelectorAll("[data-del]").forEach(b=>{ let armed=false; b.onclick=async()=>{ if(!armed){ armed=true; b.textContent="Tap again"; setTimeout(()=>{armed=false; b.textContent="Delete";},3000); return; } b.disabled=true; try{ await api("/api/admin/post/delete",{body:{id:b.dataset.del}}); toast("Deleted"); if(window.reloadFeed) window.reloadFeed(); postBox(); }catch(e){ toast(e.message); b.disabled=false; } }; }); }catch(e){} })();
   }
+
+  // Chat inbox: complaints from users. The bot holds them until you tap Take over, then it is just you and them.
+  let chatUid=null, chatTimer=0;
+  function chatBox(){
+    const box=document.getElementById("admChat"); if(!box) return;
+    clearInterval(chatTimer); chatTimer=setInterval(()=>{ const el=document.getElementById("adm"); if(!el||!el.classList.contains("on")||!document.getElementById("admChat")){ clearInterval(chatTimer); return; } if(!document.activeElement||document.activeElement.id!=="cReply") chatBox(); },7000);
+    (chatUid?thread(box):inbox(box)).catch(e=>{ box.innerHTML='<div class="sub">'+esc(e.message)+'</div>'; });
+  }
+  async function inbox(box){
+    const r=await api("/api/admin/chats"), n=r.waiting, b=document.getElementById("admChatN"); if(b) b.textContent=n?" ("+n+" waiting)":"";
+    box.innerHTML=r.chats.length?r.chats.map(c=>'<div class="row" data-u="'+esc(c.uid)+'" style="cursor:pointer"><span>'+(c.flagged?'⚑ ':'')+esc(c.name)+'<small>'+esc(c.preview||"")+' · '+T(c.at)+'</small></span><span class="tag '+(c.unread?'bad':c.status==='closed'?'':'ok')+'">'+(c.unread?c.unread+' new':c.status==='human'?'you':c.status==='closed'?'solved':'bot')+'</span></div>').join(""):'<div class="sub">No complaints yet. When a user writes, it shows here and you get an email.</div>';
+    box.querySelectorAll("[data-u]").forEach(r=>r.onclick=()=>{ chatUid=r.dataset.u; chatBox(); });
+  }
+  async function thread(box){
+    const t=await api("/api/admin/chat?uid="+encodeURIComponent(chatUid)), keep=document.getElementById("cReply")?document.getElementById("cReply").value:"";
+    const bub=m=>'<div style="margin:6px 0;display:flex;flex-direction:column;align-items:'+(m.from==="user"?"flex-start":"flex-end")+'"><span style="max-width:86%;padding:8px 11px;border-radius:14px;white-space:pre-wrap;word-break:break-word;background:'+(m.from==="user"?"var(--s2,#1d2327)":m.from==="owner"?"#3fd68b":"transparent")+';color:'+(m.from==="owner"?"#0b1a12":"inherit")+';'+(m.from==="bot"?"border:1px dashed var(--line2);opacity:.75;font-size:13px":"")+'">'+esc(m.text)+'</span><small class="sub">'+(m.from==="user"?esc(t.name):m.from==="owner"?"you":"bot")+' · '+T(m.at)+'</small></div>';
+    box.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px"><button class="x" id="cBack" style="position:static;float:none">Back</button><b>'+esc(t.name)+'</b><span class="tag '+(t.status==="human"?"ok":"")+'">'+(t.status==="human"?"you":t.status==="closed"?"solved":"bot on hold")+'</span></div>'+
+      '<div id="cLog" style="max-height:300px;overflow-y:auto;padding:4px 2px">'+t.messages.map(bub).join("")+'</div>'+
+      '<textarea id="cReply" rows="2" maxlength="1500" placeholder="Write your reply" style="width:100%;margin-top:10px">'+esc(keep)+'</textarea>'+
+      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="x" id="cSend" style="position:static;float:none;flex:1;background:var(--green);color:#04130a;border:0;font-weight:700;padding:11px">Send reply</button>'+(t.status==="human"?'':'<button class="x" id="cTake" style="position:static;float:none;padding:11px">Take over</button>')+(t.status==="closed"?'':'<button class="x" id="cClose" style="position:static;float:none;padding:11px">Mark solved</button>')+'</div><div class="sub" id="cMsg" style="margin-top:6px"></div>';
+    const log=document.getElementById("cLog"); log.scrollTop=log.scrollHeight;
+    const act=async(path,body)=>{ document.getElementById("cMsg").textContent="Working…"; try{ await api(path,{body}); chatBox(); }catch(e){ document.getElementById("cMsg").textContent=e.message; } };
+    document.getElementById("cBack").onclick=()=>{ chatUid=null; chatBox(); };
+    document.getElementById("cSend").onclick=()=>{ const v=document.getElementById("cReply").value.trim(); if(!v){ document.getElementById("cMsg").textContent="Write a reply first."; return; } document.getElementById("cReply").value=""; act("/api/admin/chat/reply",{uid:chatUid,text:v}); };
+    const tk=document.getElementById("cTake"); if(tk) tk.onclick=()=>act("/api/admin/chat/takeover",{uid:chatUid});
+    const cl=document.getElementById("cClose"); if(cl) cl.onclick=()=>act("/api/admin/chat/close",{uid:chatUid});
+  }
   async function open(){
     mount(); const el=document.getElementById("adm"); el.classList.add("on"); el.innerHTML='<div class="in"><p class="sub">Loading…</p></div>';
     try{
       const o=await api("/api/admin/overview"), s=o.series, m=o.money, c=o.circles.byStatus;
       const k=(l,v)=>'<div class="k"><span>'+l+'</span><b>'+v+'</b></div>';
       el.innerHTML='<div class="in"><button class="x" id="admX">Close</button><h1>AjoLabs dashboard</h1><div class="sub">Read-only · updated '+T(o.at)+' · Paga '+esc(o.mode)+' · data on '+esc(o.storage)+'</div>'+
+      '<h3>Chat<span id="admChatN"></span></h3><div class="box" id="admChat"><span class="sub">Loading…</span></div>'+
       '<h3>Overview</h3><div class="grid">'+k("Users",o.users.total)+k("New this week",o.users.new7)+k("Circles",o.circles.total)+k("Seats taken",o.circles.members)+k("With wallet",o.users.withWallet)+k("Chat connector",o.users.withConnector)+'</div>'+
       '<div class="sub" style="margin-top:8px">Circles: '+(Object.keys(c).map(x=>c[x]+" "+x).join(" · ")||"none yet")+'</div>'+
       '<h3>Money (test money)</h3><div class="grid">'+k("Fees earned",N(m.fees))+k("User balances",N(m.balances))+k("Deposits held",N(m.deposits))+k("Default pools",N(m.pools))+k("Funded in",N(m.funded))+k("Sent to banks",N(m.withdrawn))+k("Paid into circles",N(m.paidIn))+k("Paid out",N(m.paidOut))+'</div>'+
@@ -56,7 +84,7 @@
       '<h3>Latest activity</h3><div class="box">'+(o.recent.map(r=>'<div class="row"><span>'+esc(r.title)+' · '+esc(r.who)+'<small>'+T(r.at)+(r.circle?' · '+esc(r.circle):'')+' · '+esc(r.id)+'</small></span><b>'+(r.amount?N(r.amount):'')+'</b></div>').join("")||'<span class="sub">Nothing yet.</span>')+'</div>'+
       '<h3>Trace anything</h3><input id="admQ" placeholder="Receipt id, reference, circle id, email, name, wallet or Solana signature" autocomplete="off"><div id="admR" style="margin-top:12px"></div></div>';
       document.getElementById("admX").onclick=()=>el.classList.remove("on");
-      feeCard(o.fees); postBox();
+      feeCard(o.fees); postBox(); chatBox();
       loadEmpties(); analytics();
       let tm; document.getElementById("admQ").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>trace(e.target.value),350);};
     }catch(e){ el.innerHTML='<div class="in"><button class="x" id="admX">Close</button><p>'+esc(e.message)+'</p></div>'; document.getElementById("admX").onclick=()=>el.classList.remove("on"); }

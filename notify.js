@@ -136,4 +136,17 @@ async function welcome(user, acc) {
   return sendMail({ from: FROM, to: [user.email], subject: 'Welcome to AjoLabs · your account number', html, text }, 'welcome email');
 }
 
-module.exports = { email, otp, reminder, welcome, enabled: ON };
+// Chat alerts. Plain emails with no secrets: the owner is told a user wrote, the user is told the team replied.
+async function chatAlert(to, user, text, flagged) {
+  if (!ON) return;
+  const who = esc(user.name || user.email || 'A user');
+  const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#111"><h2 style="margin:0 0 6px">${flagged ? 'Needs you: ' : ''}New AjoLabs chat</h2><p style="color:#555;margin:0 0 12px"><b>${who}</b> wrote:</p><blockquote style="margin:0 0 18px;padding:10px 14px;background:#f2f6f4;border-radius:10px">${esc(String(text).slice(0, 300))}</blockquote><p><a href="${esc(SITE)}" style="display:inline-block;background:#3fd68b;color:#0b1a12;padding:12px 22px;border-radius:99px;text-decoration:none;font-weight:bold">Open dashboard</a></p></div>`;
+  await sendMail({ from: FROM, to: [to], subject: (flagged ? 'Needs you: ' : '') + 'New chat from ' + (user.name || 'a user'), html, text: `${user.name || 'A user'}: ${String(text).slice(0, 300)}` }, 'chat alert');
+}
+async function chatReply(user, text) {
+  if (!ON || !user.email || user.email.startsWith('demo:')) return;
+  const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#111"><h2 style="margin:0 0 6px">The AjoLabs team replied</h2><blockquote style="margin:12px 0 18px;padding:10px 14px;background:#f2f6f4;border-radius:10px">${esc(String(text).slice(0, 400))}</blockquote><p><a href="${esc(SITE)}" style="display:inline-block;background:#3fd68b;color:#0b1a12;padding:12px 22px;border-radius:99px;text-decoration:none;font-weight:bold">Open your chat</a></p></div>`;
+  await sendMail({ from: FROM, to: [user.email], subject: 'The AjoLabs team replied', html, text: `The AjoLabs team replied: ${String(text).slice(0, 400)}` }, 'chat reply');
+}
+
+module.exports = { email, otp, reminder, welcome, chatAlert, chatReply, enabled: ON };
