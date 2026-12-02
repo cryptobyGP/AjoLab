@@ -18,6 +18,15 @@ function rcWrap(ctx,text,maxW){
   return out;
 }
 
+// Which way did the money go? in = added to the balance (green), out = taken out or paid (red).
+function rcDir(r){
+  if(!rcOk(r)) return "";
+  if(/^(fund|payout|hb|dep|claim)$/.test(r.kind||"")||/^(Funded from wallet|Holdback released|Deposit returned|Fees claimed)$/.test(r.title)) return "in";
+  if(r.kind==="withdraw"||/^(Sent to wallet|Deposit received|Payment received|Auto-paid)$/.test(r.title)) return "out";
+  return "";
+}
+const rcSign=r=>({in:"+",out:"-"}[rcDir(r)]||"");
+const rcCol=r=>({in:"#0a7a3d",out:"#c0392b"}[rcDir(r)]||"#0b1a12");
 // A steady barcode look made from the receipt id (same id, same bars). It is decoration, not a scannable code.
 function rcBars(seed){
   let h=2166136261; for(const c of String(seed)){ h^=c.charCodeAt(0); h=Math.imul(h,16777619)>>>0; }
@@ -39,7 +48,7 @@ function rcTicket(r){
   return '<div class="rtk">'+
    '<div class="rtk-top"><div class="rtk-brand"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#3fd68b"/><circle cx="32" cy="32" r="17" fill="none" stroke="#0b0f0d" stroke-opacity=".35" stroke-width="1.5"/><circle cx="32" cy="15" r="6" fill="#0b0f0d"/><circle cx="46.7" cy="23.5" r="4.2" fill="#0b0f0d"/><circle cx="46.7" cy="40.5" r="4.2" fill="#0b0f0d"/><circle cx="32" cy="49" r="4.2" fill="#0b0f0d"/><circle cx="17.3" cy="40.5" r="4.2" fill="#0b0f0d"/><circle cx="17.3" cy="23.5" r="4.2" fill="#0b0f0d"/></svg><span>AjoLabs</span></div>'+
    (ok?RC_CHECK:RC_WARN)+'<h2>'+e(r.title)+'</h2><p>'+e(r.summary)+'</p></div>'+
-   '<div class="rtk-bot"><div class="rtk-two"><div><small>Receipt ID</small><b>'+e(r.id)+'</b></div>'+(r.amount!=null?'<div class="r"><small>Amount</small><b>'+e(money(r.amount))+'</b></div>':'')+'</div>'+
+   '<div class="rtk-bot"><div class="rtk-two"><div><small>Receipt ID</small><b>'+e(r.id)+'</b></div>'+(r.amount!=null?'<div class="r"><small>Amount</small><b style="color:'+rcCol(r)+'">'+rcSign(r)+e(money(r.amount))+'</b></div>':'')+'</div>'+
    '<div class="rtk-one"><small>Date &amp; time</small><b>'+e(new Date(r.at).toLocaleString("en-NG",{dateStyle:"medium",timeStyle:"short"}).replace(","," •"))+'</b></div>'+
    '<div class="rtk-chip"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#3fd68b"/><circle cx="32" cy="32" r="17" fill="none" stroke="#0b0f0d" stroke-opacity=".35" stroke-width="1.5"/><circle cx="32" cy="15" r="6" fill="#0b0f0d"/><circle cx="46.7" cy="23.5" r="4.2" fill="#0b0f0d"/><circle cx="46.7" cy="40.5" r="4.2" fill="#0b0f0d"/><circle cx="32" cy="49" r="4.2" fill="#0b0f0d"/><circle cx="17.3" cy="40.5" r="4.2" fill="#0b0f0d"/><circle cx="17.3" cy="23.5" r="4.2" fill="#0b0f0d"/></svg><div><b>'+e(r.circleName||"AjoLabs balance")+'</b><small>Ref '+e(r.reference||r.id)+'</small></div></div>'+
    more.map(x=>'<div class="rtk-line"><span>'+e(x[0])+'</span><b>'+e(x[1])+'</b></div>').join("")+
@@ -80,7 +89,7 @@ async function receiptCanvas(r){
   const lab=(t,x,yy,al)=>{ ctx.textAlign=al||"left"; ctx.fillStyle="#7b8a82"; ctx.font="500 24px "+FONT; ctx.fillText(t.toUpperCase().split("").join(String.fromCharCode(8202)),x,yy); };
   lab("Receipt ID",X0+P,y); if(r.amount!=null) lab("Amount",X0+TW-P,y,"right");
   y+=48; ctx.fillStyle="#0b1a12"; ctx.font="600 38px "+FONT; ctx.textAlign="left"; ids.forEach((l,k)=>ctx.fillText(l,X0+P,y+k*50));
-  if(r.amount!=null){ ctx.textAlign="right"; ctx.font="700 44px "+FONT; ctx.fillText(money(r.amount),X0+TW-P,y); }
+  if(r.amount!=null){ ctx.textAlign="right"; ctx.font="700 44px "+FONT; ctx.fillStyle=rcCol(r); ctx.fillText(rcSign(r)+money(r.amount),X0+TW-P,y); ctx.fillStyle="#0b1a12"; }
   y+=(ids.length-1)*50+30+34; lab("Date & time",X0+P,y);
   y+=50; ctx.textAlign="left"; ctx.fillStyle="#0b1a12"; ctx.font="500 36px "+FONT; ctx.fillText(when,X0+P,y);
   y+=36; ctx.fillStyle="#f2f6f4"; ctx.beginPath(); ctx.roundRect(X0+P,y,IW,130,28); ctx.fill();

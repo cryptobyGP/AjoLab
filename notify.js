@@ -46,7 +46,14 @@ function bars(seed) {
   return { cells: out, digits: d[0] + ' ' + d.slice(1, 7) + ' ' + d.slice(7) };
 }
 // Receipt as a paper ticket. Tables and plain colours only, so it holds up in Gmail and other mail apps.
+function dirOf(rc, ok) {
+  if (!ok) return '';
+  if (/^(fund|payout|hb|dep|claim)$/.test(rc.kind || '') || /^(Funded from wallet|Holdback released|Deposit returned|Fees claimed)$/.test(rc.title)) return 'in';
+  if (rc.kind === 'withdraw' || /^(Sent to wallet|Deposit received|Payment received|Auto-paid)$/.test(rc.title)) return 'out';
+  return '';
+}
 function ticket(user, rc, ok, head, intro) {
+  const dir = dirOf(rc, ok), amtCol = dir === 'in' ? '#0a7a3d' : dir === 'out' ? '#c0392b' : '#0b1a12', sign = dir === 'in' ? '+' : dir === 'out' ? '-' : '';
   const BG = '#eef3f0', b = bars(rc.id), when = new Date(rc.at).toUTCString().replace(' GMT', ' UTC');
   const extra = [rc.fee && ['Service fee', ngn(rc.fee)], rc.sig && ['Solana record', String(rc.sig).slice(0, 6) + '...' + String(rc.sig).slice(-6)], ['Status', rc.status || 'Successful']].filter(Boolean);
   const lab = t => `<div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#7b8a82">${t}</div>`;
@@ -61,7 +68,7 @@ function ticket(user, rc, ok, head, intro) {
       <div style="font-size:14px;line-height:1.5;color:#6b7a72;margin:0 6px 6px">${intro}${esc(rc.summary)}</div></div>
     ${notch}
     <div style="background:#ffffff;padding:6px 26px 18px">
-      <table width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top">${lab('Receipt ID')}<div style="font-size:15px;font-weight:bold;margin-top:3px;word-break:break-all">${esc(rc.id)}</div></td>${rc.amount != null ? `<td valign="top" align="right">${lab('Amount')}<div style="font-size:19px;font-weight:bold;margin-top:3px">${esc(ngn(rc.amount))}</div></td>` : ''}</tr></table>
+      <table width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top">${lab('Receipt ID')}<div style="font-size:15px;font-weight:bold;margin-top:3px;word-break:break-all">${esc(rc.id)}</div></td>${rc.amount != null ? `<td valign="top" align="right">${lab('Amount')}<div style="font-size:19px;font-weight:bold;margin-top:3px;color:${amtCol}">${sign}${esc(ngn(rc.amount))}</div></td>` : ''}</tr></table>
       <div style="margin-top:16px">${lab('Date &amp; time')}<div style="font-size:15px;font-weight:bold;margin-top:3px">${esc(when)}</div></div>
       <div style="background:#f2f6f4;border-radius:14px;padding:12px 14px;margin-top:16px"><div style="font-size:15px;font-weight:bold">${esc(rc.circleName || 'AjoLabs balance')}</div><div style="font-size:12px;color:#6b7a72;margin-top:2px;word-break:break-all">Ref ${esc(rc.reference || rc.id)}</div></div>
       <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px">${extra.map(([k, v]) => `<tr><td style="padding:8px 0 0;font-size:14px;color:#7b8a82">${esc(k)}</td><td align="right" style="padding:8px 0 0;font-size:14px;font-weight:bold;word-break:break-all">${esc(v)}</td></tr>`).join('')}</table>
