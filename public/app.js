@@ -134,17 +134,19 @@ function showHello(name){
   const coins=Array.from({length:16},(_,i)=>'<i style="left:'+(4+i*6)%100+'%;animation-delay:'+(0.9+(i*0.37)%2.2).toFixed(2)+'s;animation-duration:'+(3.2+(i*0.53)%2).toFixed(2)+'s"></i>').join("");
   const el=document.createElement("div"); el.id="hello"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Welcome to AjoLabs");
   el.innerHTML='<div class="hcoins" aria-hidden="true">'+coins+'</div><div class="hbox">'+
-   '<svg class="hmascot" viewBox="0 0 240 270" aria-hidden="true"><defs><radialGradient id="hg" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#8ff7c0"/><stop offset=".55" stop-color="#3fd68b"/><stop offset="1" stop-color="#1fa66a"/></radialGradient></defs>'+
-   '<ellipse class="hshadow" cx="120" cy="258" rx="62" ry="9" fill="#000" opacity=".35"/>'+
-   '<g class="hjump"><g class="hfeet"><ellipse cx="92" cy="240" rx="22" ry="12" fill="#0b1a12"/><ellipse cx="148" cy="240" rx="22" ry="12" fill="#0b1a12"/></g>'+
-   '<path d="M44 140 Q22 150 24 176" fill="none" stroke="#1fa66a" stroke-width="16" stroke-linecap="round"/><circle cx="24" cy="180" r="11" fill="#3fd68b"/>'+
-   '<g class="hwave"><path d="M198 140 Q226 124 222 86" fill="none" stroke="#1fa66a" stroke-width="16" stroke-linecap="round"/><circle cx="222" cy="80" r="12" fill="#3fd68b"/></g>'+
-   '<circle cx="120" cy="124" r="92" fill="#0b1a12" opacity=".14" transform="translate(0 6)"/>'+
-   '<circle cx="120" cy="120" r="90" fill="url(#hg)" stroke="#0b1a12" stroke-width="5"/>'+
-   '<circle cx="120" cy="112" r="74" fill="none" stroke="#0b1a12" stroke-opacity=".22" stroke-width="2"/>'+dots+
-   '<g class="heyes"><ellipse cx="98" cy="106" rx="9" ry="14" fill="#0b1a12"/><ellipse cx="142" cy="106" rx="9" ry="14" fill="#0b1a12"/><circle cx="101" cy="100" r="3.2" fill="#fff"/><circle cx="145" cy="100" r="3.2" fill="#fff"/></g>'+
-   '<ellipse cx="80" cy="132" rx="9" ry="5.5" fill="#ff8fa3" opacity=".55"/><ellipse cx="160" cy="132" rx="9" ry="5.5" fill="#ff8fa3" opacity=".55"/>'+
-   '<path d="M96 136 Q120 164 144 136" fill="none" stroke="#0b1a12" stroke-width="6" stroke-linecap="round"/></g></svg>'+
+   "<svg class=\"hmascot\" viewBox=\"0 0 240 300\" aria-hidden=\"true\"><defs><linearGradient id=\"hw\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffffff\"/><stop offset=\"1\" stop-color=\"#d9ebe2\"/></linearGradient><filter id=\"hgl\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"3.2\" result=\"b\"/><feMerge><feMergeNode in=\"b\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs>"+
+   '<ellipse class="hshadow" cx="120" cy="288" rx="60" ry="9" fill="#000" opacity=".35"/>'+
+   '<g class="hjump"><rect x="92" y="246" width="22" height="30" rx="10" fill="#0b1a12"/><rect x="126" y="246" width="22" height="30" rx="10" fill="#0b1a12"/>'+
+   '<path d="M74 192 Q54 206 52 236" fill="none" stroke="#0b1a12" stroke-width="22" stroke-linecap="round"/><path d="M74 192 Q54 206 52 236" fill="none" stroke="url(#hw)" stroke-width="14" stroke-linecap="round"/>'+
+   '<g class="hwave"><path d="M166 192 Q196 182 206 146" fill="none" stroke="#0b1a12" stroke-width="22" stroke-linecap="round"/><path d="M166 192 Q196 182 206 146" fill="none" stroke="url(#hw)" stroke-width="14" stroke-linecap="round"/></g>'+
+   '<rect x="66" y="164" width="108" height="92" rx="34" fill="url(#hw)" stroke="#0b1a12" stroke-width="5"/>'+
+   '<text x="120" y="218" text-anchor="middle" font-family="Poppins,Inter,sans-serif" font-weight="800" font-size="19" letter-spacing="-.5" fill="#1fa66a">AjoLabs</text>'+
+   '<rect x="110" y="150" width="20" height="18" rx="5" fill="#0b1a12"/>'+
+   '<line x1="120" y1="40" x2="120" y2="22" stroke="#0b1a12" stroke-width="5" stroke-linecap="round"/><circle class="hant" cx="120" cy="15" r="8" fill="#3fd68b" stroke="#0b1a12" stroke-width="4" filter="url(#hgl)"/>'+
+   '<circle cx="56" cy="102" r="9" fill="#3fd68b" stroke="#0b1a12" stroke-width="4"/><circle cx="184" cy="102" r="9" fill="#3fd68b" stroke="#0b1a12" stroke-width="4"/>'+
+   '<circle cx="120" cy="100" r="64" fill="url(#hw)" stroke="#0b1a12" stroke-width="5"/>'+
+   '<rect x="70" y="72" width="100" height="64" rx="32" fill="#0b1a12"/><path d="M84 84 Q120 70 156 84" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="4" stroke-linecap="round"/>'+
+   '<g class="heyes" filter="url(#hgl)"><ellipse cx="100" cy="101" rx="7.5" ry="11" fill="#7ff0b6"/><ellipse cx="140" cy="101" rx="7.5" ry="11" fill="#7ff0b6"/><path d="M108 120 Q120 130 132 120" fill="none" stroke="#7ff0b6" stroke-width="4.5" stroke-linecap="round"/></g></g></svg>'+
    '<h2 class="hh">Dear <span>'+first+'</span>,<br>welcome to AjoLabs</h2></div>';
   document.body.appendChild(el);
   let done=false; const close=()=>{ if(done) return; done=true; el.classList.add("out"); setTimeout(()=>el.remove(),350); document.removeEventListener("keydown",key); };
