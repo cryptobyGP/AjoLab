@@ -18,44 +18,82 @@ function rcWrap(ctx,text,maxW){
   return out;
 }
 
+// A steady barcode look made from the receipt id (same id, same bars). It is decoration, not a scannable code.
+function rcBars(seed){
+  let h=2166136261; for(const c of String(seed)){ h^=c.charCodeAt(0); h=Math.imul(h,16777619)>>>0; }
+  const rnd=()=>{ h^=h<<13; h>>>=0; h^=h>>>17; h^=h<<5; h>>>=0; return h; };
+  const bars=[]; let x=0, dark=true;
+  while(x<96){ const w=1+rnd()%3; if(dark) bars.push([x,w]); x+=w; dark=!dark; }
+  let d=""; for(let k=0;k<12;k++) d+=rnd()%10;
+  return {bars,total:x,digits:d.slice(0,1)+" "+d.slice(1,7)+" "+d.slice(7)};
+}
+const RC_CHECK='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#3fd68b"/><path d="M19 33l9 9 17-19" fill="none" stroke="#0b1a12" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const RC_WARN='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#f6c453"/><path d="M32 18v18M32 44v2" fill="none" stroke="#0b1a12" stroke-width="6" stroke-linecap="round"/></svg>';
+const rcOk=r=>/^(successful|success|received)$/i.test(r.status||"Successful");
+
+// The receipt as a paper ticket, shown in the app.
+function rcTicket(r){
+  const e=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const ok=rcOk(r), b=rcBars(r.id);
+  const more=[r.fee&&["Service fee",money(r.fee)],r.sig&&["Solana record",r.sig.slice(0,6)+"..."+r.sig.slice(-6)],["Status",r.status||"Successful"]].filter(Boolean);
+  return '<div class="rtk">'+
+   '<div class="rtk-top"><div class="rtk-brand"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#3fd68b"/><circle cx="32" cy="32" r="17" fill="none" stroke="#0b0f0d" stroke-opacity=".35" stroke-width="1.5"/><circle cx="32" cy="15" r="6" fill="#0b0f0d"/><circle cx="46.7" cy="23.5" r="4.2" fill="#0b0f0d"/><circle cx="46.7" cy="40.5" r="4.2" fill="#0b0f0d"/><circle cx="32" cy="49" r="4.2" fill="#0b0f0d"/><circle cx="17.3" cy="40.5" r="4.2" fill="#0b0f0d"/><circle cx="17.3" cy="23.5" r="4.2" fill="#0b0f0d"/></svg><span>AjoLabs</span></div>'+
+   (ok?RC_CHECK:RC_WARN)+'<h2>'+e(r.title)+'</h2><p>'+e(r.summary)+'</p></div>'+
+   '<div class="rtk-bot"><div class="rtk-two"><div><small>Receipt ID</small><b>'+e(r.id)+'</b></div>'+(r.amount!=null?'<div class="r"><small>Amount</small><b>'+e(money(r.amount))+'</b></div>':'')+'</div>'+
+   '<div class="rtk-one"><small>Date &amp; time</small><b>'+e(new Date(r.at).toLocaleString("en-NG",{dateStyle:"medium",timeStyle:"short"}).replace(","," •"))+'</b></div>'+
+   '<div class="rtk-chip"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#3fd68b"/><circle cx="32" cy="32" r="17" fill="none" stroke="#0b0f0d" stroke-opacity=".35" stroke-width="1.5"/><circle cx="32" cy="15" r="6" fill="#0b0f0d"/><circle cx="46.7" cy="23.5" r="4.2" fill="#0b0f0d"/><circle cx="46.7" cy="40.5" r="4.2" fill="#0b0f0d"/><circle cx="32" cy="49" r="4.2" fill="#0b0f0d"/><circle cx="17.3" cy="40.5" r="4.2" fill="#0b0f0d"/><circle cx="17.3" cy="23.5" r="4.2" fill="#0b0f0d"/></svg><div><b>'+e(r.circleName||"AjoLabs balance")+'</b><small>Ref '+e(r.reference||r.id)+'</small></div></div>'+
+   more.map(x=>'<div class="rtk-line"><span>'+e(x[0])+'</span><b>'+e(x[1])+'</b></div>').join("")+
+   '<svg class="rtk-bars" viewBox="0 0 '+b.total+' 40" preserveAspectRatio="none" aria-hidden="true">'+b.bars.map(x=>'<rect x="'+x[0]+'" y="0" width="'+x[1]+'" height="40" fill="#0b1a12"/>').join("")+'</svg><div class="rtk-num">'+b.digits+'</div>'+
+   '<p class="rtk-note">Test money. Paga sandbox, not a real bank transfer.</p></div><div class="rtk-edge"></div></div>';
+}
+
 async function receiptCanvas(r){
   try{ await document.fonts.ready; }catch(e){}
-  const FONT='"Poppins","Helvetica Neue",Arial,sans-serif', W=1080, P=80, IW=W-2*P, LH=54, RH=48;
-  const ok=/^(successful|success|received)$/i.test(r.status||"Successful");
-  const rows=[["Receipt",r.id],["Date",new Date(r.at).toLocaleString("en-NG",{dateStyle:"medium",timeStyle:"short"})],r.circleName&&["Circle",r.circleName],r.fee&&["Service fee",money(r.fee)],r.sig&&["Solana record",r.sig.slice(0,6)+"..."+r.sig.slice(-6)],["Reference",r.reference||r.id],["Status",r.status||"Successful"]].filter(Boolean);
+  const FONT='"Poppins","Helvetica Neue",Arial,sans-serif', W=1080, X0=60, TW=W-120, P=64, IW=TW-2*P, CX=W/2;
+  const ok=rcOk(r), b=rcBars(r.id);
+  const more=[r.fee&&["Service fee",money(r.fee)],r.sig&&["Solana record",r.sig.slice(0,6)+"..."+r.sig.slice(-6)],["Status",r.status||"Successful"]].filter(Boolean);
+  const when=new Date(r.at).toLocaleString("en-NG",{dateStyle:"medium",timeStyle:"short"}).replace(","," •");
   const cv=document.createElement("canvas"), ctx=cv.getContext("2d");
-  ctx.font="400 38px "+FONT; const sum=rcWrap(ctx,r.summary||"",IW);
-  ctx.font="500 34px "+FONT; const vals=rows.map(x=>rcWrap(ctx,x[1],IW-300));
-  const note=(ctx.font="400 28px "+FONT,rcWrap(ctx,"Test money. AjoLabs runs on Paga's sandbox, so this is a record of a test transaction, not proof of a real bank transfer.",IW));
-  // work out the height first, then draw
-  let H=P+110+70+96+62;                       // header, status pill, title
-  if(r.amount!=null) H+=124;                  // big amount
-  H+=64+sum.length*LH+24;                     // summary
-  vals.forEach(v=>{ H+=44+Math.max(1,v.length)*RH; });
-  H+=30+note.length*40+36+P-50;
+  ctx.font="400 32px "+FONT; const sum=rcWrap(ctx,r.summary||"",IW-40);
+  ctx.font="600 38px "+FONT; const ids=rcWrap(ctx,r.id,r.amount!=null?IW-330:IW);
+  ctx.font="400 26px "+FONT; const note=rcWrap(ctx,"Test money. AjoLabs runs on Paga's sandbox, so this is a record of a test transaction, not proof of a real bank transfer.",IW);
+  const top=60, hTop=64+72+36+120+30+70+sum.length*44+54;       // logo, badge, title, summary
+  const hBot=40+34+ids.length*50+30+ 34+50+36+ 130+30+ more.length*62+30+ 150+46+36+ note.length*36+30+36+60;
+  const H=top+hTop+hBot+60;
   cv.width=W; cv.height=H;
-  ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,W,H); ctx.fillStyle="#3fd68b"; ctx.fillRect(0,0,W,14);
-  const logo=await new Promise(res=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>res(null); i.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(RC_LOGO); });
-  if(logo) ctx.drawImage(logo,P,P+10,96,96);
-  ctx.fillStyle="#0b1a12"; ctx.font="600 48px "+FONT; ctx.fillText("AjoLabs",P+120,P+78);
-  let y=P+110+70;
-  const label=ok?"Successful":(r.status||"Pending"); ctx.font="600 30px "+FONT; const pw=ctx.measureText(label).width+56;
-  ctx.fillStyle=ok?"#e3f8ec":"#fdecec"; ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(P,y-46,pw,64,32); else ctx.rect(P,y-46,pw,64); ctx.fill();
-  ctx.fillStyle=ok?"#0a7a3d":"#b42318"; ctx.fillText(label,P+28,y-3);
-  y+=96; ctx.fillStyle="#0b1a12"; ctx.font="600 62px "+FONT; ctx.fillText(r.title,P,y);
-  if(r.amount!=null){ y+=124; ctx.font="700 110px "+FONT; ctx.fillText(money(r.amount),P,y); }
-  y+=64; ctx.fillStyle="#5b6b63"; ctx.font="400 38px "+FONT; sum.forEach(l=>{ ctx.fillText(l,P,y); y+=LH; });
-  y+=24-RH+RH;                                // gap before the table
-  rows.forEach((x,i)=>{
-    ctx.strokeStyle="#e7ece9"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(P,y-6); ctx.lineTo(W-P,y-6); ctx.stroke();
-    y+=RH-4; ctx.fillStyle="#7b8a82"; ctx.font="400 32px "+FONT; ctx.fillText(x[0],P,y);
-    ctx.fillStyle="#0b1a12"; ctx.font="500 34px "+FONT; ctx.textAlign="right";
-    vals[i].forEach((l,k)=>ctx.fillText(l,W-P,y+k*RH)); ctx.textAlign="left";
-    y+=(Math.max(1,vals[i].length)-1)*RH+40;
-  });
-  ctx.strokeStyle="#e7ece9"; ctx.beginPath(); ctx.moveTo(P,y-6); ctx.lineTo(W-P,y-6); ctx.stroke();
-  y+=36; ctx.fillStyle="#7b8a82"; ctx.font="400 28px "+FONT; note.forEach(l=>{ ctx.fillText(l,P,y); y+=40; });
-  ctx.fillStyle="#1f9d63"; ctx.font="600 30px "+FONT; ctx.fillText("ajolab.onrender.com",P,y+10);
+  ctx.fillStyle="#eef3f0"; ctx.fillRect(0,0,W,H);
+  // shadow + ticket body
+  ctx.save(); ctx.shadowColor="rgba(11,26,18,.10)"; ctx.shadowBlur=40; ctx.shadowOffsetY=14; ctx.fillStyle="#fff"; ctx.beginPath(); ctx.roundRect(X0,top,TW,H-top-60,44); ctx.fill(); ctx.restore();
+  const cut=top+hTop, bottom=H-60;
+  ctx.fillStyle="#eef3f0"; for(const x of [X0,X0+TW]){ ctx.beginPath(); ctx.arc(x,cut,28,0,7); ctx.fill(); }
+  for(let x=X0+60;x<X0+TW-30;x+=(TW-120)/5){ ctx.beginPath(); ctx.arc(x,bottom,26,0,7); ctx.fill(); }
+  ctx.strokeStyle="#c8d3cd"; ctx.lineWidth=3; ctx.setLineDash([12,12]); ctx.beginPath(); ctx.moveTo(X0+60,cut); ctx.lineTo(X0+TW-60,cut); ctx.stroke(); ctx.setLineDash([]);
+  const svgImg=svg=>new Promise(res=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>res(null); i.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg); });
+  const logo=await svgImg(RC_LOGO), badge=await svgImg(ok?RC_CHECK.replace('width="64" height="64"','width="240" height="240"'):RC_WARN.replace('width="64" height="64"','width="240" height="240"'));
+  let y=top+64; ctx.textAlign="left"; ctx.font="600 40px "+FONT; const bw=ctx.measureText("AjoLabs").width, bx=CX-(72+16+bw)/2;
+  if(logo) ctx.drawImage(logo,bx,y-4,72,72); ctx.fillStyle="#0b1a12"; ctx.fillText("AjoLabs",bx+88,y+50);
+  y+=72+36; if(badge) ctx.drawImage(badge,CX-60,y,120,120);
+  y+=120+30+50; ctx.textAlign="center"; ctx.fillStyle="#0b1a12"; ctx.font="700 54px "+FONT; ctx.fillText(r.title,CX,y);
+  y+=20+34; ctx.fillStyle="#6b7a72"; ctx.font="400 32px "+FONT; sum.forEach(l=>{ ctx.fillText(l,CX,y); y+=44; });
+  // lower half
+  y=cut+40+34; ctx.textAlign="left";
+  const lab=(t,x,yy,al)=>{ ctx.textAlign=al||"left"; ctx.fillStyle="#7b8a82"; ctx.font="500 24px "+FONT; ctx.fillText(t.toUpperCase().split("").join(String.fromCharCode(8202)),x,yy); };
+  lab("Receipt ID",X0+P,y); if(r.amount!=null) lab("Amount",X0+TW-P,y,"right");
+  y+=48; ctx.fillStyle="#0b1a12"; ctx.font="600 38px "+FONT; ctx.textAlign="left"; ids.forEach((l,k)=>ctx.fillText(l,X0+P,y+k*50));
+  if(r.amount!=null){ ctx.textAlign="right"; ctx.font="700 44px "+FONT; ctx.fillText(money(r.amount),X0+TW-P,y); }
+  y+=(ids.length-1)*50+30+34; lab("Date & time",X0+P,y);
+  y+=50; ctx.textAlign="left"; ctx.fillStyle="#0b1a12"; ctx.font="500 36px "+FONT; ctx.fillText(when,X0+P,y);
+  y+=36; ctx.fillStyle="#f2f6f4"; ctx.beginPath(); ctx.roundRect(X0+P,y,IW,130,28); ctx.fill();
+  if(logo) ctx.drawImage(logo,X0+P+28,y+27,76,76);
+  ctx.fillStyle="#0b1a12"; ctx.font="600 34px "+FONT; ctx.fillText(r.circleName||"AjoLabs balance",X0+P+128,y+57);
+  ctx.fillStyle="#6b7a72"; ctx.font="400 26px "+FONT; let ref="Ref "+(r.reference||r.id); while(ctx.measureText(ref).width>IW-160&&ref.length>8) ref=ref.slice(0,-2); ctx.fillText(ref,X0+P+128,y+100);
+  y+=130+30;
+  more.forEach(x=>{ ctx.textAlign="left"; ctx.fillStyle="#7b8a82"; ctx.font="400 30px "+FONT; ctx.fillText(x[0],X0+P,y+30); ctx.textAlign="right"; ctx.fillStyle="#0b1a12"; ctx.font="500 32px "+FONT; ctx.fillText(x[1],X0+TW-P,y+30); y+=62; });
+  y+=30; const bwid=IW-120, sc=bwid/b.total; ctx.fillStyle="#0b1a12"; b.bars.forEach(q=>ctx.fillRect(X0+P+60+q[0]*sc,y,Math.max(2,q[1]*sc-1),150));
+  y+=150+46; ctx.textAlign="center"; ctx.fillStyle="#0b1a12"; ctx.font="400 26px "+FONT; ctx.fillText(b.digits.split("").join(String.fromCharCode(8202)),CX,y);
+  y+=36+10; ctx.fillStyle="#7b8a82"; ctx.font="400 26px "+FONT; note.forEach(l=>{ ctx.fillText(l,CX,y); y+=36; });
+  y+=18; ctx.fillStyle="#1f9d63"; ctx.font="600 28px "+FONT; ctx.fillText("ajolab.onrender.com",CX,y);
+  ctx.textAlign="left";
   return cv;
 }
 
