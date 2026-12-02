@@ -145,15 +145,13 @@ function showHello(name){
    '<g class="heyes"><ellipse cx="98" cy="106" rx="9" ry="14" fill="#0b1a12"/><ellipse cx="142" cy="106" rx="9" ry="14" fill="#0b1a12"/><circle cx="101" cy="100" r="3.2" fill="#fff"/><circle cx="145" cy="100" r="3.2" fill="#fff"/></g>'+
    '<ellipse cx="80" cy="132" rx="9" ry="5.5" fill="#ff8fa3" opacity=".55"/><ellipse cx="160" cy="132" rx="9" ry="5.5" fill="#ff8fa3" opacity=".55"/>'+
    '<path d="M96 136 Q120 164 144 136" fill="none" stroke="#0b1a12" stroke-width="6" stroke-linecap="round"/></g></svg>'+
-   '<h2 class="hh">Welcome to AjoLabs, <span>'+first+'</span>!</h2>'+
-   '<p class="hp">Your account number is ready. Save together and get paid on your turn.</p>'+
-   '<button class="pill block abtn hgo" id="helloGo">Let\'s go</button></div>';
+   '<h2 class="hh">Dear <span>'+first+'</span>,<br>welcome to AjoLabs</h2></div>';
   document.body.appendChild(el);
   let done=false; const close=()=>{ if(done) return; done=true; el.classList.add("out"); setTimeout(()=>el.remove(),350); document.removeEventListener("keydown",key); };
   const key=e=>{ if(e.key==="Escape"||e.key==="Enter") close(); };
   document.addEventListener("keydown",key);
-  el.onclick=close; $("#helloGo").focus&&$("#helloGo").focus({preventScroll:true});
-  setTimeout(close,12000);
+  el.onclick=close;
+  setTimeout(close,2650);   // gone after 3 seconds in total (the fade-out takes the last 0.35s)
 }
 
 /* ---------- hero demo: watch a round ---------- */

@@ -700,11 +700,11 @@ img.paga{height:26px;width:26px;border-radius:7px;display:block}
 #hello.out{animation:hout .35s ease both}
 .hbox{position:relative;z-index:2;text-align:center;max-width:380px;width:100%;color:#fff}
 .hmascot{width:min(62vw,250px);height:auto;overflow:visible;display:block;margin:0 auto}
-.hjump{transform-origin:120px 250px;transform-box:view-box;animation:hdrop .9s cubic-bezier(.3,1.5,.5,1) .15s both,hbob 2.4s ease-in-out 1.1s infinite}
+.hjump{transform-origin:120px 250px;transform-box:view-box;animation:hdrop .7s cubic-bezier(.3,1.5,.5,1) .1s both,hbob 1.6s ease-in-out .9s infinite}
 .hshadow{transform-origin:120px 258px;transform-box:view-box;animation:hshad .9s ease .15s both}
-.hwave{transform-origin:198px 142px;transform-box:view-box;animation:hwave .9s ease-in-out 1s 4}
-.heyes{transform-origin:120px 106px;transform-box:view-box;animation:hblink 3.2s ease-in-out 1.6s infinite}
-.hh{font-family:Poppins,Inter,sans-serif;font-weight:800;font-size:28px;line-height:1.15;letter-spacing:-.5px;margin:18px 0 8px;opacity:0;animation:hpop .6s cubic-bezier(.3,1.4,.5,1) .85s both}
+.hwave{transform-origin:198px 142px;transform-box:view-box;animation:hwave .7s ease-in-out .8s 2}
+.heyes{transform-origin:120px 106px;transform-box:view-box;animation:hblink 1.8s ease-in-out 1.1s infinite}
+.hh{font-family:Poppins,Inter,sans-serif;font-weight:800;font-size:28px;line-height:1.15;letter-spacing:-.5px;margin:18px 0 0;opacity:0;animation:hpop .5s cubic-bezier(.3,1.4,.5,1) .6s both}
 .hh span{color:#3fd68b}
 .hp{color:#b7cfc3;font-size:16px;line-height:1.45;margin:0 0 22px;opacity:0;animation:hpop .6s ease 1.05s both}
 .hgo{opacity:0;animation:hpop .6s ease 1.25s both}
