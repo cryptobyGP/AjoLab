@@ -11,6 +11,31 @@
   function bars(arr,days){const m=Math.max(1,...arr);return '<div class="bar" title="last 30 days">'+arr.map((v,i)=>'<i style="height:'+Math.round(v/m*100)+'%" title="'+days[i]+': '+v.toLocaleString()+'"></i>').join("")+'</div>';}
   function chart(label,arr,days,money){const tot=arr.reduce((a,b)=>a+b,0);return '<div class="box"><div class="row" style="border:0;padding:0 0 8px"><span>'+label+'</span><b>'+(money?N(tot):tot)+'</b></div>'+bars(arr,days)+'</div>';}
   function mount(){ if(document.getElementById("adm")) return; const st=document.createElement("style"); st.textContent=css; document.head.appendChild(st); const d=document.createElement("div"); d.id="adm"; document.body.appendChild(d); }
+
+  // Team updates: write a post, add an X link and a picture. Users see the latest on their Portfolio.
+  function postBox(){
+    const box=document.getElementById("admPost"); if(!box) return; let img=null;
+    const fieldCss="width:100%;box-sizing:border-box;padding:13px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--s1);color:var(--text);font-size:15px;font-family:inherit";
+    box.innerHTML='<textarea id="pText" maxlength="500" rows="4" placeholder="What do you want users to know?" style="'+fieldCss+';resize:vertical"></textarea><div class="sub" id="pCount" style="text-align:right;margin:4px 0 8px">0 / 500</div>'+
+      '<input id="pLink" placeholder="Link to your X post (optional)" autocomplete="off" inputmode="url">'+
+      '<div class="row" style="border:0;padding:12px 0 0;align-items:center"><label class="x" style="position:static;float:none;cursor:pointer">Add picture<input id="pFile" type="file" accept="image/*" hidden></label><span class="sub" id="pImgNote" style="margin:0">No picture</span></div><div id="pPrev"></div>'+
+      '<button class="x" id="pGo" style="position:static;float:none;width:100%;margin-top:14px;background:var(--green);color:#04130a;border:0;font-weight:700;padding:13px">Post</button><div class="sub" id="pMsg" style="margin-top:8px"></div><div id="pList" style="margin-top:10px"></div>';
+    const $p=id=>document.getElementById(id), msg=t=>{$p("pMsg").textContent=t||"";};
+    $p("pText").oninput=e=>{$p("pCount").textContent=e.target.value.length+" / 500";};
+    $p("pFile").onchange=e=>{ const f=e.target.files[0]; if(!f) return; msg("Preparing picture…");
+      const im=new Image(), url=URL.createObjectURL(f);
+      im.onload=()=>{ const w=Math.min(900,im.width), h=Math.round(im.height*w/im.width), c=document.createElement("canvas"); c.width=w; c.height=h; c.getContext("2d").drawImage(im,0,0,w,h); URL.revokeObjectURL(url);
+        let q=.78,out=c.toDataURL("image/jpeg",q); while(out.length*.75>170*1024&&q>.4){ q-=.1; out=c.toDataURL("image/jpeg",q); }
+        if(out.length*.75>170*1024){ msg("That picture is too big. Try a smaller one."); return; }
+        img=out; $p("pPrev").innerHTML='<img src="'+out+'" alt="" style="width:100%;max-height:200px;object-fit:cover;border-radius:12px;margin-top:10px">'; $p("pImgNote").innerHTML='<a href="#" id="pRm">Remove</a>'; $p("pRm").onclick=ev=>{ev.preventDefault(); img=null; $p("pPrev").innerHTML=""; $p("pImgNote").textContent="No picture"; $p("pFile").value="";}; msg(""); };
+      im.onerror=()=>msg("I could not open that picture."); im.src=url; };
+    $p("pGo").onclick=async()=>{ const text=$p("pText").value.trim(); if(!text){ msg("Write something first."); return; }
+      $p("pGo").disabled=true; msg("Posting…");
+      try{ await api("/api/admin/post",{body:{text,link:$p("pLink").value.trim(),image:img}}); toast("Posted. Users can see it now."); if(window.reloadFeed) window.reloadFeed(); postBox(); }
+      catch(e){ msg(e.message); $p("pGo").disabled=false; } };
+    (async()=>{ try{ const l=await api("/api/feed"); $p("pList").innerHTML=l.length?'<div class="sub" style="margin-bottom:6px">Live posts</div>'+l.map(p=>'<div class="row"><span>'+esc(p.text.length>90?p.text.slice(0,90)+"…":p.text)+'<small>'+T(p.at)+(p.link?" · X link":"")+(p.image?" · picture":"")+'</small></span><button class="x" data-del="'+p.id+'" style="position:static;float:none;white-space:nowrap">Delete</button></div>').join(""):'<div class="sub">No posts yet.</div>';
+        box.querySelectorAll("[data-del]").forEach(b=>{ let armed=false; b.onclick=async()=>{ if(!armed){ armed=true; b.textContent="Tap again"; setTimeout(()=>{armed=false; b.textContent="Delete";},3000); return; } b.disabled=true; try{ await api("/api/admin/post/delete",{body:{id:b.dataset.del}}); toast("Deleted"); if(window.reloadFeed) window.reloadFeed(); postBox(); }catch(e){ toast(e.message); b.disabled=false; } }; }); }catch(e){} })();
+  }
   async function open(){
     mount(); const el=document.getElementById("adm"); el.classList.add("on"); el.innerHTML='<div class="in"><p class="sub">Loading…</p></div>';
     try{
@@ -22,6 +47,7 @@
       '<h3>Money (test money)</h3><div class="grid">'+k("Fees earned",N(m.fees))+k("User balances",N(m.balances))+k("Deposits held",N(m.deposits))+k("Default pools",N(m.pools))+k("Funded in",N(m.funded))+k("Sent to banks",N(m.withdrawn))+k("Paid into circles",N(m.paidIn))+k("Paid out",N(m.paidOut))+'</div>'+
       '<div class="sub" style="margin-top:8px">Totals come from receipts (the last 200 per user).</div>'+
       '<h3>Your fees</h3><div class="box feecard" id="admFee"></div>'+
+      '<h3>Team updates</h3><div class="box" id="admPost"></div>'+
       '<h3>Payout wallet</h3><div class="box"><div class="row"><span>Sends SOL to users who withdraw to their wallet<small>'+esc(o.payoutWallet.address||o.payoutWallet.error||"")+'</small></span><b>'+(o.payoutWallet.sol||0).toFixed(3)+' SOL<br>'+(o.payoutWallet.usdc||0).toFixed(2)+' USDC</b></div><div class="sub">Devnet only. If it runs low, send devnet SOL (faucet.solana.com) or devnet USDC (faucet.circle.com) to the address above.</div></div>'+
       '<h3>Problems ('+o.problems.length+')</h3><div class="box">'+(o.problems.length?o.problems.map(p=>'<div class="row"><span>'+esc(p.text)+'<small>'+esc(p.area)+(p.ref?' · '+esc(p.ref):'')+'</small></span><span class="tag '+p.level+'">'+p.level+'</span></div>').join(""):'<span class="ok">Nothing wrong right now.</span>')+'</div>'+
       '<h3>Clean up</h3><div class="box" id="admEmp"><span class="sub">Checking…</span></div>'+
@@ -30,7 +56,7 @@
       '<h3>Latest activity</h3><div class="box">'+(o.recent.map(r=>'<div class="row"><span>'+esc(r.title)+' · '+esc(r.who)+'<small>'+T(r.at)+(r.circle?' · '+esc(r.circle):'')+' · '+esc(r.id)+'</small></span><b>'+(r.amount?N(r.amount):'')+'</b></div>').join("")||'<span class="sub">Nothing yet.</span>')+'</div>'+
       '<h3>Trace anything</h3><input id="admQ" placeholder="Receipt id, reference, circle id, email, name, wallet or Solana signature" autocomplete="off"><div id="admR" style="margin-top:12px"></div></div>';
       document.getElementById("admX").onclick=()=>el.classList.remove("on");
-      feeCard(o.fees);
+      feeCard(o.fees); postBox();
       loadEmpties(); analytics();
       let tm; document.getElementById("admQ").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>trace(e.target.value),350);};
     }catch(e){ el.innerHTML='<div class="in"><button class="x" id="admX">Close</button><p>'+esc(e.message)+'</p></div>'; document.getElementById("admX").onclick=()=>el.classList.remove("on"); }

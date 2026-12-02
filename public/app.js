@@ -204,6 +204,33 @@ function circleRow(c){
   const tag=c.status==="filling"?"Filling up":c.status==="deposits"?"Deposits":c.status==="completed"?"Finished":"Round "+c.round+" of "+c.maxMembers;
   return '<li class="li" data-circle="'+c.id+'" style="cursor:pointer"><span>'+esc(c.name)+'<small>'+(c.goal&&GOAL_LABEL[c.goal]?GOAL_LABEL[c.goal]+', ':'')+money(c.amount)+' '+CYC[c.cycleDays]+', '+c.members.length+'/'+c.maxMembers+' members</small></span><span class="tags"><span class="ctag '+(c.status==="active"?"next":"wait")+'">'+tag+'</span></span></li>';
 }
+
+// Team updates: latest post from the owner, with a button to the X post. Hidden when there are none.
+let FEED=[],FEED_AT=0,FEED_ALL=false;
+const feedSeen=()=>{try{return +localStorage.getItem("ajo-feed-seen")||0;}catch(e){return 0;}};
+const xlink=u=>/^https:\/\/x\.com\/[\w\/.?=&%-]*$/.test(u||"")?u:"";
+function feedItem(p,first){
+  const l=xlink(p.link);
+  return '<div class="nrow" style="'+(first?'':'margin-top:10px;')+'">'+(p.image?'<img src="'+esc(p.image)+'" alt="" loading="lazy" style="width:100%;max-height:240px;object-fit:cover;border-radius:14px;margin-bottom:10px;display:block">':'')+
+    '<div style="white-space:pre-wrap;word-break:break-word;line-height:1.45">'+esc(p.text)+'</div><small style="display:block;margin-top:6px">'+ago(p.at)+'</small>'+
+    (l?'<a class="pill outline block abtn feedgo" href="'+esc(l)+'" target="_blank" rel="noopener noreferrer" style="margin-top:10px;text-align:center;text-decoration:none;display:block">View on X</a>':'')+'</div>';
+}
+function drawFeed(){
+  const card=$("#feedCard"); if(!card) return;
+  if(!FEED.length){ card.hidden=true; return; }
+  card.hidden=false; const seen=feedSeen(), fresh=FEED[0].at>seen;
+  $("#feedNew").hidden=!fresh;
+  const rows=FEED_ALL?FEED:FEED.slice(0,1);
+  $("#feedBody").innerHTML=rows.map((p,i)=>feedItem(p,i===0)).join("")+(FEED.length>1?'<button class="pill outline block abtn" id="feedMore" style="margin-top:10px">'+(FEED_ALL?"Show less":"See all updates ("+FEED.length+")")+'</button>':"");
+  const mark=()=>{try{localStorage.setItem("ajo-feed-seen",String(FEED[0].at));}catch(e){} $("#feedNew").hidden=true;};
+  $$("#feedBody .feedgo").forEach(a=>a.onclick=mark);
+  const more=$("#feedMore"); if(more) more.onclick=()=>{FEED_ALL=!FEED_ALL; mark(); drawFeed();};
+}
+async function loadFeed(){
+  if(Date.now()-FEED_AT<60000){ drawFeed(); return; } FEED_AT=Date.now();
+  try{ FEED=await api("/api/feed"); }catch(e){ FEED=[]; } drawFeed();
+}
+window.reloadFeed=()=>{FEED_AT=0; return loadFeed();};
 function renderPortfolio(){
   if(!ME) return;
   $("#pfBal").textContent=money(ME.wallet); renderMandate(); renderWallet();
@@ -221,7 +248,7 @@ function renderPortfolio(){
     if(!next||est>next){ next=est; note=esc(c.name)+", round "+me.slot+". Holdback "+me.tierPct+"% of what you still owe."; }
   }
   $("#pfNext").textContent=money(next); $("#pfNextNote").innerHTML=note;
-  renderHome();
+  renderHome(); loadFeed();
   const notes=ME.notes||[];
   $("#noteBody").innerHTML=notes.length?notes.slice(0,6).map(n=>'<div class="nrow '+(n.read?"":"new")+'" '+(n.receipt?' data-rc="'+n.receipt+'"':'')+'><b>'+esc(n.title)+'</b><small>'+esc(n.text)+' '+ago(n.at)+'</small></div>').join(""):'<p class="empty">Nothing yet. You will see payments and payouts here.</p>';
   const rcs=ME.receipts||[];

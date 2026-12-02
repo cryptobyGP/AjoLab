@@ -42,4 +42,10 @@ function save() {
 process.on('SIGTERM', async () => { clearTimeout(timer); await flush().catch(() => {}); process.exit(0); });
 
 const id = (n = 6) => crypto.randomBytes(n).toString('hex');
-module.exports = { db, save, id, init, flush, get REMOTE() { return REMOTE; } };
+// Small separate values (post images). Kept out of the main db because Upstash free caps one request at 1MB.
+const blobFile = k => DB_FILE + '.blob.' + String(k).replace(/[^\w-]/g, '_');
+async function putBlob(k, str) { if (REMOTE) return cmd(['SET', 'ajolabs:blob:' + k, str]); fs.writeFileSync(blobFile(k), str); }
+async function getBlob(k) { if (REMOTE) return cmd(['GET', 'ajolabs:blob:' + k]); try { return fs.readFileSync(blobFile(k), 'utf8'); } catch { return null; } }
+async function delBlob(k) { try { if (REMOTE) await cmd(['DEL', 'ajolabs:blob:' + k]); else fs.rmSync(blobFile(k), { force: true }); } catch {} }
+
+module.exports = { db, save, id, init, flush, putBlob, getBlob, delBlob, get REMOTE() { return REMOTE; } };

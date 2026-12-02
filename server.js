@@ -1,6 +1,6 @@
 // Zero-dependency server: API + webhook + static UI from ./public
 const http = require('http'), fs = require('fs'), path = require('path');
-const paga = require('./paga'), circle = require('./circle'), auth = require('./auth'), notify = require('./notify'), otp = require('./otp'), sol = require('./sol'), connector = require('./connector'), admin = require('./admin');
+const paga = require('./paga'), circle = require('./circle'), auth = require('./auth'), notify = require('./notify'), otp = require('./otp'), sol = require('./sol'), connector = require('./connector'), admin = require('./admin'), feed = require('./feed');
 const PORT = process.env.PORT || 3000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };
 
@@ -8,6 +8,7 @@ const ASSET_V = (() => { try { const d = path.join(__dirname, 'public'); return 
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-cache' }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
 const readBody = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e6) req.destroy(); }); req.on('end', () => r(b)); });
 const json = async req => JSON.parse((await readBody(req)) || '{}');
+const readBig = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 400e3) req.destroy(); }); req.on('end', () => r(b)); });
 
 async function who(req) {
   const h = req.headers.authorization || '';
@@ -82,6 +83,10 @@ const server = http.createServer(async (req, res) => {
     if ((mt = p.match(/^\/api\/preview\/(\w+)$/)) && m === 'GET') return send(res, 200, circle.preview(mt[1]));
     if ((mt = p.match(/^\/api\/proof\/(\w+)$/)) && m === 'GET') return send(res, 200, circle.proofOf(mt[1]));   // anyone can check a circle's record
 
+    if (m === 'GET' && (mt = p.match(/^\/feed-img\/(\w+)$/))) {          // team post pictures (public content, safe to cache)
+      const im = await feed.image(mt[1]); if (!im) return send(res, 404, { error: 'not found' });
+      res.writeHead(200, { 'Content-Type': im.mime, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' }); return res.end(im.buf);
+    }
     if (p.startsWith('/api/')) {
       const uid = await who(req);
       if (m === 'POST' && p === '/api/connector') { const b = await json(req); if (b.revoke) { connector.revoke(uid); return send(res, 200, { on: false }); } return send(res, 200, { on: true, token: connector.create(uid) }); }
@@ -96,9 +101,12 @@ const server = http.createServer(async (req, res) => {
         if (m === 'POST' && p === '/api/admin/claim') return send(res, 200, circle.claimFees(uid));
         if (p === '/api/admin/feetrend') return send(res, 200, admin.feeTrend(url.searchParams.get('range')));
         if (p === '/api/admin/empties') return send(res, 200, admin.empties());
+        if (m === 'POST' && p === '/api/admin/post') return send(res, 200, await feed.add(uid, JSON.parse((await readBig(req)) || '{}')));
+        if (m === 'POST' && p === '/api/admin/post/delete') return send(res, 200, await feed.remove((await json(req)).id));
         if (m === 'POST' && p === '/api/admin/cleanup') return send(res, 200, admin.cleanup((await json(req)).ids));
         return send(res, 404, { error: 'not found' });
       }
+      if (m === 'GET' && p === '/api/feed') return send(res, 200, feed.list());
       if (m === 'GET' && p === '/api/banks') return send(res, 200, await paga.banks());
       if (m === 'GET' && p === '/api/me') return send(res, 200, circle.pub(circle.getUser(uid)));
       if (m === 'POST' && p === '/api/me') { const out = circle.profile(uid, await json(req)); circle.welcome(uid); return send(res, 200, out); }
