@@ -119,10 +119,41 @@ function setupSheet(){
         const name=$("#sName").value.trim(), phone=$("#sPhone").value.trim();
         if(name.length<2) return $("#sErr").textContent="Enter your name.";
         if(!/^\+?\d{10,14}$/.test(phone.replace(/\s/g,""))) return $("#sErr").textContent="Enter a valid phone number.";
-        try{ ME=await api("/api/me",{body:{name,phone}}); closeSheet(); res(); }catch(e){ $("#sErr").textContent=e.message; }
+        try{ ME=await api("/api/me",{body:{name,phone}}); closeSheet(); res(); showHello(name); }catch(e){ $("#sErr").textContent=e.message; }
       };
     });
   });
+}
+
+
+/* ---------- welcome animation for brand-new users (once, right after they save their details) ---------- */
+function showHello(name){
+  if($("#hello")) return;
+  const first=esc((name||"").trim().split(/\s+/)[0]||"friend");
+  const dots=[[0,-62,7],[53.7,-31,5],[53.7,31,5],[0,62,5],[-53.7,31,5],[-53.7,-31,5]].map(d=>'<circle cx="'+(120+d[0])+'" cy="'+(112+d[1])+'" r="'+d[2]+'" fill="#0b1a12" opacity=".8"/>').join("");
+  const coins=Array.from({length:16},(_,i)=>'<i style="left:'+(4+i*6)%100+'%;animation-delay:'+(0.9+(i*0.37)%2.2).toFixed(2)+'s;animation-duration:'+(3.2+(i*0.53)%2).toFixed(2)+'s"></i>').join("");
+  const el=document.createElement("div"); el.id="hello"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Welcome to AjoLabs");
+  el.innerHTML='<div class="hcoins" aria-hidden="true">'+coins+'</div><div class="hbox">'+
+   '<svg class="hmascot" viewBox="0 0 240 270" aria-hidden="true"><defs><radialGradient id="hg" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#8ff7c0"/><stop offset=".55" stop-color="#3fd68b"/><stop offset="1" stop-color="#1fa66a"/></radialGradient></defs>'+
+   '<ellipse class="hshadow" cx="120" cy="258" rx="62" ry="9" fill="#000" opacity=".35"/>'+
+   '<g class="hjump"><g class="hfeet"><ellipse cx="92" cy="240" rx="22" ry="12" fill="#0b1a12"/><ellipse cx="148" cy="240" rx="22" ry="12" fill="#0b1a12"/></g>'+
+   '<path d="M44 140 Q22 150 24 176" fill="none" stroke="#1fa66a" stroke-width="16" stroke-linecap="round"/><circle cx="24" cy="180" r="11" fill="#3fd68b"/>'+
+   '<g class="hwave"><path d="M198 140 Q226 124 222 86" fill="none" stroke="#1fa66a" stroke-width="16" stroke-linecap="round"/><circle cx="222" cy="80" r="12" fill="#3fd68b"/></g>'+
+   '<circle cx="120" cy="124" r="92" fill="#0b1a12" opacity=".14" transform="translate(0 6)"/>'+
+   '<circle cx="120" cy="120" r="90" fill="url(#hg)" stroke="#0b1a12" stroke-width="5"/>'+
+   '<circle cx="120" cy="112" r="74" fill="none" stroke="#0b1a12" stroke-opacity=".22" stroke-width="2"/>'+dots+
+   '<g class="heyes"><ellipse cx="98" cy="106" rx="9" ry="14" fill="#0b1a12"/><ellipse cx="142" cy="106" rx="9" ry="14" fill="#0b1a12"/><circle cx="101" cy="100" r="3.2" fill="#fff"/><circle cx="145" cy="100" r="3.2" fill="#fff"/></g>'+
+   '<ellipse cx="80" cy="132" rx="9" ry="5.5" fill="#ff8fa3" opacity=".55"/><ellipse cx="160" cy="132" rx="9" ry="5.5" fill="#ff8fa3" opacity=".55"/>'+
+   '<path d="M96 136 Q120 164 144 136" fill="none" stroke="#0b1a12" stroke-width="6" stroke-linecap="round"/></g></svg>'+
+   '<h2 class="hh">Welcome to AjoLabs, <span>'+first+'</span>!</h2>'+
+   '<p class="hp">Your account number is ready. Save together and get paid on your turn.</p>'+
+   '<button class="pill block abtn hgo" id="helloGo">Let\'s go</button></div>';
+  document.body.appendChild(el);
+  let done=false; const close=()=>{ if(done) return; done=true; el.classList.add("out"); setTimeout(()=>el.remove(),350); document.removeEventListener("keydown",key); };
+  const key=e=>{ if(e.key==="Escape"||e.key==="Enter") close(); };
+  document.addEventListener("keydown",key);
+  el.onclick=close; $("#helloGo").focus&&$("#helloGo").focus({preventScroll:true});
+  setTimeout(close,12000);
 }
 
 /* ---------- hero demo: watch a round ---------- */
