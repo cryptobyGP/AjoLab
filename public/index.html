@@ -256,6 +256,7 @@
     <button data-page="circle">Circle</button>
     <button data-page="create">Create a circle</button>
     <button data-page="join">Join a circle</button>
+    <button data-page="updates">Updates</button>
     <button id="backSite">Back to site</button>
     <button id="signOut">Sign out</button>
   </nav>
@@ -294,10 +295,6 @@
           <div class="bignum" id="pfNext" style="font-size:56px;margin-top:22px">₦0</div>
           <p class="pmuted" id="pfNextNote" style="margin-bottom:0">Paid to your balance once everyone has paid.</p>
         </div></div>
-        <div class="pcard" id="feedCard" hidden>
-          <div class="ph"><div><h4>From the team</h4><p>News and updates from AjoLabs</p></div><span class="ptag g" id="feedNew" hidden>New</span></div>
-          <div class="pb" id="feedBody"></div>
-        </div>
         <div class="pcard">
           <div class="ph"><div><h4>Notifications</h4><p>Payments and payouts</p></div></div>
           <div class="pb" id="noteBody"></div>
@@ -367,6 +364,11 @@
         <div id="jFind"><label for="jCode" style="margin-top:0">Invite link or code</label><input id="jCode" placeholder="e.g. 3fa91c2b"><button class="pill block abtn" id="jLook">Look up circle</button></div>
         <div id="jCard" style="display:none"></div>
       </div></div>
+    </section>
+    <section class="page" id="p-updates" aria-label="Updates">
+      <h2>Updates</h2>
+      <p class="alede" id="updLede">News from the AjoLabs team.</p>
+      <div class="pcard"><div class="pb" id="feedBody"></div></div>
     </section>
 
     <div class="legal">

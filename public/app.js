@@ -154,19 +154,21 @@ setInterval(()=>{
 },4800);
 
 /* ---------- app shell ---------- */
-const PAGES=["portfolio","circle","create","join"];
+const PAGES=["portfolio","circle","create","join","updates"];
 let page="portfolio";
-const navSeg=seg($("#navSeg"),[{v:"portfolio",l:"Portfolio"},{v:"circle",l:"Circle"},{v:"create",l:"Create"},{v:"join",l:"Join"}],()=>page,v=>showPage(v),"group");
+const navSeg=seg($("#navSeg"),[{v:"portfolio",l:"Portfolio"},{v:"circle",l:"Circle"},{v:"create",l:"Create"},{v:"join",l:"Join"},{v:"updates",l:"Updates"}],()=>page,v=>showPage(v),"group");
 const appMenu=$("#appMenu"),appMenuBtn=$("#appMenuBtn");
 const setAppMenu=o=>{appMenu.classList.toggle("open",o);appMenuBtn.setAttribute("aria-expanded",o);};
 appMenuBtn.onclick=()=>setAppMenu(!appMenu.classList.contains("open"));
 function showPage(id){
   page=id; PAGES.forEach(p=>$("#p-"+p).classList.toggle("on",p===id));
   appMenu.querySelectorAll("[data-page]").forEach(b=>{if(b.dataset.page===id)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
-  navSeg.render(); setAppMenu(false);
+  if(id==="updates") markFeedSeen();
+  navSeg.render(); setAppMenu(false); feedDot();
   if(id==="portfolio") renderPortfolio();
   if(id==="circle") renderCircle();
   if(id==="create") renderSum();
+  if(id==="updates") loadFeed();
   $("#appmain").scrollTop=0; requestAnimationFrame(placeAll);
 }
 function openApp(id){
@@ -205,26 +207,26 @@ function circleRow(c){
   return '<li class="li" data-circle="'+c.id+'" style="cursor:pointer"><span>'+esc(c.name)+'<small>'+(c.goal&&GOAL_LABEL[c.goal]?GOAL_LABEL[c.goal]+', ':'')+money(c.amount)+' '+CYC[c.cycleDays]+', '+c.members.length+'/'+c.maxMembers+' members</small></span><span class="tags"><span class="ctag '+(c.status==="active"?"next":"wait")+'">'+tag+'</span></span></li>';
 }
 
-// Team updates: latest post from the owner, with a button to the X post. Hidden when there are none.
-let FEED=[],FEED_AT=0,FEED_ALL=false;
+// Team updates: posts from the owner, each with a button to the X post. Has its own page; a green dot shows when there is something new.
+let FEED=[],FEED_AT=0;
 const feedSeen=()=>{try{return +localStorage.getItem("ajo-feed-seen")||0;}catch(e){return 0;}};
 const xlink=u=>/^https:\/\/x\.com\/[\w\/.?=&%-]*$/.test(u||"")?u:"";
 function feedItem(p,first){
   const l=xlink(p.link);
-  return '<div class="nrow" style="'+(first?'':'margin-top:10px;')+'">'+(p.image?'<img src="'+esc(p.image)+'" alt="" loading="lazy" style="width:100%;max-height:240px;object-fit:cover;border-radius:14px;margin-bottom:10px;display:block">':'')+
+  return '<div class="nrow" style="'+(first?'':'margin-top:12px;')+'">'+(p.image?'<img src="'+esc(p.image)+'" alt="" loading="lazy" style="width:100%;max-height:300px;object-fit:cover;border-radius:14px;margin-bottom:10px;display:block">':'')+
     '<div style="white-space:pre-wrap;word-break:break-word;line-height:1.45">'+esc(p.text)+'</div><small style="display:block;margin-top:6px">'+ago(p.at)+'</small>'+
     (l?'<a class="pill outline block abtn feedgo" href="'+esc(l)+'" target="_blank" rel="noopener noreferrer" style="margin-top:10px;text-align:center;text-decoration:none;display:block">View on X</a>':'')+'</div>';
 }
+function markFeedSeen(){ if(!FEED.length) return; try{localStorage.setItem("ajo-feed-seen",String(FEED[0].at));}catch(e){} }
+// Green dot on the Updates tab and menu item while there is a post the user has not opened yet.
+function feedDot(){
+  const fresh=FEED.length&&FEED[0].at>feedSeen()&&page!=="updates";
+  $$("#navSeg button, #appMenu [data-page=updates]").forEach(b=>{ if(/^Updates$/.test(b.textContent.trim())) b.classList.toggle("hasnew",!!fresh); });
+}
 function drawFeed(){
-  const card=$("#feedCard"); if(!card) return;
-  if(!FEED.length){ card.hidden=true; return; }
-  card.hidden=false; const seen=feedSeen(), fresh=FEED[0].at>seen;
-  $("#feedNew").hidden=!fresh;
-  const rows=FEED_ALL?FEED:FEED.slice(0,1);
-  $("#feedBody").innerHTML=rows.map((p,i)=>feedItem(p,i===0)).join("")+(FEED.length>1?'<button class="pill outline block abtn" id="feedMore" style="margin-top:10px">'+(FEED_ALL?"Show less":"See all updates ("+FEED.length+")")+'</button>':"");
-  const mark=()=>{try{localStorage.setItem("ajo-feed-seen",String(FEED[0].at));}catch(e){} $("#feedNew").hidden=true;};
-  $$("#feedBody .feedgo").forEach(a=>a.onclick=mark);
-  const more=$("#feedMore"); if(more) more.onclick=()=>{FEED_ALL=!FEED_ALL; mark(); drawFeed();};
+  const box=$("#feedBody"); if(!box) return;
+  box.innerHTML=FEED.length?FEED.map((p,i)=>feedItem(p,i===0)).join(""):'<p class="empty">No updates yet. News from the team will show here.</p>';
+  if(page==="updates") markFeedSeen(); feedDot();
 }
 async function loadFeed(){
   if(Date.now()-FEED_AT<60000){ drawFeed(); return; } FEED_AT=Date.now();
