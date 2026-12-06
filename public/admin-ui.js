@@ -1,4 +1,4 @@
-// Owner dashboard (read-only). Shown only when the server says this account is an admin.
+// Owner dashboard. Shown only when the server says this account is an admin.
 (function(){
   const N=n=>"₦"+Number(n||0).toLocaleString("en-NG"), T=t=>new Date(t).toLocaleString("en-NG",{timeZone:"Africa/Lagos",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
   const css='#adm{position:fixed;inset:0;z-index:90;background:var(--bg);color:var(--text);overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 40px;display:none}#adm.on{display:block}#adm .in{max-width:900px;margin:0 auto}'+
@@ -68,13 +68,14 @@
     try{
       const o=await api("/api/admin/overview"), s=o.series, m=o.money, c=o.circles.byStatus;
       const k=(l,v)=>'<div class="k"><span>'+l+'</span><b>'+v+'</b></div>';
-      el.innerHTML='<div class="in"><button class="x" id="admX">Close</button><h1>AjoLabs dashboard</h1><div class="sub">Read-only · updated '+T(o.at)+' · Paga '+esc(o.mode)+' · data on '+esc(o.storage)+'</div>'+
+      el.innerHTML='<div class="in"><button class="x" id="admX">Close</button><h1>AjoLabs dashboard</h1><div class="sub">Updated '+T(o.at)+' · Paga '+esc(o.mode)+' · data on '+esc(o.storage)+'</div>'+
       '<h3>Chat<span id="admChatN"></span></h3><div class="box" id="admChat"><span class="sub">Loading…</span></div>'+
       '<h3>Overview</h3><div class="grid">'+k("Users",o.users.total)+k("New this week",o.users.new7)+k("Circles",o.circles.total)+k("Seats taken",o.circles.members)+k("With wallet",o.users.withWallet)+k("Chat connector",o.users.withConnector)+'</div>'+
       '<div class="sub" style="margin-top:8px">Circles: '+(Object.keys(c).map(x=>c[x]+" "+x).join(" · ")||"none yet")+'</div>'+
       '<h3>Money (test money)</h3><div class="grid">'+k("Fees earned",N(m.fees))+k("User balances",N(m.balances))+k("Deposits held",N(m.deposits))+k("Default pools",N(m.pools))+k("Funded in",N(m.funded))+k("Sent to banks",N(m.withdrawn))+k("Paid into circles",N(m.paidIn))+k("Paid out",N(m.paidOut))+'</div>'+
       '<div class="sub" style="margin-top:8px">Totals come from receipts (the last 200 per user).</div>'+
       '<h3>Your fees</h3><div class="box feecard" id="admFee"></div>'+
+      '<h3>Tip a user</h3><div class="box" id="admTip"></div>'+
       '<h3>Team updates</h3><div class="box" id="admPost"></div>'+
       '<h3>Payout wallet</h3><div class="box"><div class="row"><span>Sends SOL to users who withdraw to their wallet<small>'+esc(o.payoutWallet.address||o.payoutWallet.error||"")+'</small></span><b>'+(o.payoutWallet.sol||0).toFixed(3)+' SOL<br>'+(o.payoutWallet.usdc||0).toFixed(2)+' USDC</b></div><div class="sub">Devnet only. If it runs low, send devnet SOL (faucet.solana.com) or devnet USDC (faucet.circle.com) to the address above.</div></div>'+
       '<h3>Problems ('+o.problems.length+')</h3><div class="box">'+(o.problems.length?o.problems.map(p=>'<div class="row"><span>'+esc(p.text)+'<small>'+esc(p.area)+(p.ref?' · '+esc(p.ref):'')+'</small></span><span class="tag '+p.level+'">'+p.level+'</span></div>').join(""):'<span class="ok">Nothing wrong right now.</span>')+'</div>'+
@@ -84,7 +85,7 @@
       '<h3>Latest activity</h3><div class="box">'+(o.recent.map(r=>'<div class="row"><span>'+esc(r.title)+' · '+esc(r.who)+'<small>'+T(r.at)+(r.circle?' · '+esc(r.circle):'')+' · '+esc(r.id)+'</small></span><b>'+(r.amount?N(r.amount):'')+'</b></div>').join("")||'<span class="sub">Nothing yet.</span>')+'</div>'+
       '<h3>Trace anything</h3><input id="admQ" placeholder="Receipt id, reference, circle id, email, name, wallet or Solana signature" autocomplete="off"><div id="admR" style="margin-top:12px"></div></div>';
       document.getElementById("admX").onclick=()=>el.classList.remove("on");
-      feeCard(o.fees); postBox(); chatBox();
+      feeCard(o.fees); tipBox(); postBox(); chatBox();
       loadEmpties(); analytics();
       let tm; document.getElementById("admQ").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>trace(e.target.value),350);};
     }catch(e){ el.innerHTML='<div class="in"><button class="x" id="admX">Close</button><p>'+esc(e.message)+'</p></div>'; document.getElementById("admX").onclick=()=>el.classList.remove("on"); }
@@ -136,6 +137,38 @@
         cl.disabled=true; try{ const r=await api("/api/admin/claim",{body:{}}); ME=r.me; renderPortfolio(); toast(N(r.claimed)+" added to your balance"); }catch(e){ toast(e.message); } open(); }; }
     }
     load();
+  }
+  // Tip a user: type their Account ID (shown in their Account tab), check who it is, then send from your own balance.
+  function tipBox(){
+    const box=document.getElementById("admTip"); if(!box) return; let target=null, key=null;
+    const fcss="width:100%;box-sizing:border-box;padding:13px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--s1);color:var(--text);font-size:15px;font-family:inherit;margin-top:8px";
+    box.innerHTML='<div class="row" style="border:0;padding:0 0 4px;align-items:center"><span>Your balance</span><b id="tpBal">'+N(ME&&ME.wallet)+'</b></div>'+
+      '<input id="tpTo" placeholder="Their Account ID" autocomplete="off" autocapitalize="off" spellcheck="false" style="'+fcss+'">'+
+      '<input id="tpAmt" type="number" inputmode="numeric" min="100" placeholder="Amount in naira (minimum 100)" style="'+fcss+'">'+
+      '<input id="tpNote" maxlength="80" placeholder="Note (optional)" autocomplete="off" style="'+fcss+'">'+
+      '<div id="tpWho" class="sub" style="margin-top:10px"></div>'+
+      '<button class="x" id="tpGo" style="position:static;float:none;width:100%;margin-top:12px;background:var(--green);color:#04130a;border:0;font-weight:700;padding:13px">Review tip</button>'+
+      '<div class="sub" id="tpMsg" style="margin-top:8px">Test money. It moves from your balance to theirs straight away, and they get a receipt.</div>';
+    const $t=id=>document.getElementById(id), msg=(t,bad)=>{ $t("tpMsg").textContent=t||""; $t("tpMsg").style.color=bad?"var(--bad,#E5484D)":""; };
+    const reset=()=>{ target=null; key=null; $t("tpWho").textContent=""; $t("tpGo").textContent="Review tip"; };
+    ["tpTo","tpAmt","tpNote"].forEach(i=>$t(i).oninput=reset);          // any change means check again
+    $t("tpGo").onclick=async()=>{
+      const to=$t("tpTo").value.trim(), amt=Math.floor(Number($t("tpAmt").value)), note=$t("tpNote").value.trim(); msg("");
+      if(!to){ msg("Enter their Account ID.",1); return; }
+      if(!(amt>=100)){ msg("Enter at least ₦100.",1); return; }
+      if(ME&&amt>ME.wallet){ msg("You only have "+N(ME.wallet)+" in your balance.",1); return; }
+      $t("tpGo").disabled=true;
+      try{
+        if(!target){
+          target=await api("/api/admin/tip/lookup?q="+encodeURIComponent(to)); key=Math.random().toString(36).slice(2)+Date.now().toString(36);
+          $t("tpWho").innerHTML='Send <b>'+N(amt)+'</b> to <b>'+esc(target.name)+'</b>'+(target.email?' ('+esc(target.email)+')':'')+'?'; $t("tpGo").textContent="Confirm: send "+N(amt)+" to "+target.name; return;
+        }
+        const r=await api("/api/admin/tip",{body:{to:target.uid,amount:amt,note,key}});
+        if(r.me) ME=r.me; try{ renderPortfolio(); }catch(e){}
+        toast(r.duplicate?"That tip was already sent":N(amt)+" sent to "+target.name); tipBox();
+      }catch(e){ msg(e.message,1); reset(); }
+      finally{ const g=$t("tpGo"); if(g) g.disabled=false; }
+    };
   }
   async function loadEmpties(){
     const b=document.getElementById("admEmp"); if(!b) return;

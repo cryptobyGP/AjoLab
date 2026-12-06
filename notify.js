@@ -48,8 +48,8 @@ function bars(seed) {
 // Receipt as a paper ticket. Tables and plain colours only, so it holds up in Gmail and other mail apps.
 function dirOf(rc, ok) {
   if (!ok) return '';
-  if (/^(fund|payout|hb|dep|claim)$/.test(rc.kind || '') || /^(Funded from wallet|Holdback released|Deposit returned|Fees claimed)$/.test(rc.title)) return 'in';
-  if (rc.kind === 'withdraw' || /^(Sent to wallet|Deposit received|Payment received|Auto-paid)$/.test(rc.title)) return 'out';
+  if (/^(fund|payout|hb|dep|claim)$/.test(rc.kind || '') || /^(Funded from wallet|Holdback released|Deposit returned|Fees claimed|Tip received)$/.test(rc.title)) return 'in';
+  if (rc.kind === 'withdraw' || /^(Sent to wallet|Tip sent|Deposit received|Payment received|Auto-paid)$/.test(rc.title)) return 'out';
   return '';
 }
 function ticket(user, rc, ok, head, intro) {

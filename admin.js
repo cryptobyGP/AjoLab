@@ -1,4 +1,4 @@
-// Owner dashboard: read-only. Everything here only READS the data, nothing can move money.
+// Owner dashboard: reads the data. The only things that move money are the owner's own: claiming fees (circle.claimFees) and tipping a user (circle.tip).
 const { db } = require('./store');
 const circle = require('./circle'), proof = require('./proof'), paga = require('./paga');
 

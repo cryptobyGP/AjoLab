@@ -21,8 +21,8 @@ function rcWrap(ctx,text,maxW){
 // Which way did the money go? in = added to the balance (green), out = taken out or paid (red).
 function rcDir(r){
   if(!rcOk(r)) return "";
-  if(/^(fund|payout|hb|dep|claim)$/.test(r.kind||"")||/^(Funded from wallet|Holdback released|Deposit returned|Fees claimed)$/.test(r.title)) return "in";
-  if(r.kind==="withdraw"||/^(Sent to wallet|Deposit received|Payment received|Auto-paid)$/.test(r.title)) return "out";
+  if(/^(fund|payout|hb|dep|claim)$/.test(r.kind||"")||/^(Funded from wallet|Holdback released|Deposit returned|Fees claimed|Tip received)$/.test(r.title)) return "in";
+  if(r.kind==="withdraw"||/^(Sent to wallet|Tip sent|Deposit received|Payment received|Auto-paid)$/.test(r.title)) return "out";
   return "";
 }
 const rcSign=r=>({in:"+",out:"-"}[rcDir(r)]||"");

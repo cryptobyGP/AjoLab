@@ -123,6 +123,32 @@ function claimFees(uid) {
   save(); return { claimed: amount, me: pub(u) };
 }
 
+// The owner tips a user straight from their own balance, by the user's Account ID (their uid). Moves money between two balances, nothing else.
+const bareId = s => String(s || '').trim().replace(/^did:privy:/, '');
+function findUser(q) {
+  q = String(q || '').trim(); if (!q) return null;
+  return Object.values(db.users).find(u => !String(u.uid).startsWith('bot:') && (u.uid === q || bareId(u.uid) === bareId(q) || (u.account && u.account.number === q))) || null;
+}
+function tipTarget(fromUid, q) {
+  const to = findUser(q); if (!to) throw new Error('No user with that Account ID');
+  if (to.uid === fromUid) throw new Error('You cannot tip yourself');
+  return { uid: to.uid, name: to.name || '(no name yet)', email: to.email && !to.email.startsWith('demo:') ? to.email.replace(/^(.).*(@.*)$/, '$1***$2') : '' };
+}
+function tip(fromUid, q, amount, note, key) {
+  const from = getUser(fromUid); amount = Math.floor(Number(amount));
+  const ref = 'tip-' + String(key || id(6)).replace(/[^\w-]/g, '').slice(0, 40);
+  if (db.refs[ref]) return { me: pub(from), duplicate: true };                 // same tap sent twice: only the first one counts
+  const t = tipTarget(fromUid, q), to = getUser(t.uid);
+  if (!(amount >= 100)) throw new Error('Minimum tip is ₦100');
+  if (amount > from.wallet) throw new Error('Not enough in your balance');
+  note = String(note || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+  from.wallet -= amount; to.wallet += amount; db.refs[ref] = { tip: true, done: true, from: fromUid, to: to.uid, amount };
+  const who = to.name || 'the user';
+  receipt(fromUid, { title: 'Tip sent', summary: `You tipped ${who} ${ngn(amount)} from your balance.` + (note ? ` Note: ${note}` : ''), amount, reference: ref, kind: 'tip' });
+  receipt(to.uid, { title: 'Tip received', summary: `You received a ${ngn(amount)} tip from AjoLabs. It is in your balance.` + (note ? ` Note: ${note}` : ''), amount, reference: ref, kind: 'tip' });
+  save(); return { me: pub(from), to: { name: to.name || '', amount } };
+}
+
 // Send naira from the balance to the user's connected Solana wallet, as devnet SOL at the fixed demo rate.
 async function withdrawToWallet(uid, amount, token = 'SOL') {
   const sw = require('./solsend'), u = getUser(uid); amount = Math.floor(Number(amount)); token = token === 'USDC' ? 'USDC' : 'SOL';
@@ -471,4 +497,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
+module.exports = { tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
