@@ -136,10 +136,10 @@ function claimFees(uid) {
 const bareId = s => String(s || '').trim().replace(/^did:privy:/, '');
 function findUser(q) {
   q = String(q || '').trim(); if (!q) return null; ensureAids();
-  return Object.values(db.users).find(u => !String(u.uid).startsWith('bot:') && (u.aid === q || u.uid === q || bareId(u.uid) === bareId(q) || (u.account && u.account.number === q))) || null;
+  return Object.values(db.users).find(u => !String(u.uid).startsWith('bot:') && (u.aid === q || (q.includes('@') && u.email && u.email.toLowerCase() === q.toLowerCase()) || u.uid === q || bareId(u.uid) === bareId(q) || (u.account && u.account.number === q))) || null;
 }
 function tipTarget(fromUid, q) {
-  const to = findUser(q); if (!to) throw new Error('No user with that Account ID');
+  const to = findUser(q); if (!to) throw new Error('No user with that Account ID or email');
   if (to.uid === fromUid) throw new Error('You cannot tip yourself');
   return { uid: to.uid, aid: to.aid, name: to.name || '(no name yet)', email: to.email && !to.email.startsWith('demo:') ? to.email.replace(/^(.).*(@.*)$/, '$1***$2') : '' };
 }
@@ -156,6 +156,31 @@ function tip(fromUid, q, amount, note, key) {
   receipt(fromUid, { title: 'Tip sent', summary: `You tipped ${who} ${ngn(amount)} from your balance.` + (note ? ` Note: ${note}` : ''), amount, reference: ref, kind: 'tip' });
   receipt(to.uid, { title: 'Tip received', summary: `You received a ${ngn(amount)} tip from AjoLabs. It is in your balance.` + (note ? ` Note: ${note}` : ''), amount, reference: ref, kind: 'tip' });
   save(); return { me: pub(from), to: { name: to.name || '', amount } };
+}
+
+// Pay several users at once (payroll). Everything is checked first; if any row is wrong or the total is too big, nothing moves.
+function payMany(fromUid, items, note, key, dry) {
+  const from = getUser(fromUid); items = Array.isArray(items) ? items : [];
+  if (!items.length) throw new Error('Add at least one person');
+  if (items.length > 50) throw new Error('At most 50 people at a time');
+  const seen = new Set(); let total = 0, bad = 0;
+  const rows = items.map(it => {
+    const amount = Math.floor(Number(it.amount)), r = { to: String(it.to || '').trim(), amount };
+    try {
+      const t = tipTarget(fromUid, r.to);
+      if (seen.has(t.uid)) throw new Error('Listed twice'); seen.add(t.uid);
+      if (!(amount >= 100)) throw new Error('Minimum is ₦100');
+      Object.assign(r, { uid: t.uid, aid: t.aid, name: t.name, email: t.email }); total += amount;
+    } catch (e) { r.error = e.message; bad++; }
+    return r;
+  });
+  const first = db.refs['tip-' + String(key).replace(/[^\w-]/g, '').slice(0, 30) + '-0'];
+  if (!dry && first) return { ok: true, duplicate: true, me: pub(from), rows, total };      // same confirm sent twice: only the first one counts
+  if (!bad && total > from.wallet) return { ok: false, rows, total, balance: from.wallet, error: 'The total is more than your balance' };
+  if (bad) return { ok: false, rows, total, balance: from.wallet, error: bad + (bad === 1 ? ' row needs' : ' rows need') + ' fixing' };
+  if (dry) return { ok: true, rows, total, balance: from.wallet };
+  rows.forEach((r, i) => tip(fromUid, r.uid, r.amount, note, String(key).replace(/[^\w-]/g, '').slice(0, 30) + '-' + i));
+  return { ok: true, rows, total, me: pub(from) };
 }
 
 // Send naira from the balance to the user's connected Solana wallet, as devnet SOL at the fixed demo rate.
@@ -506,4 +531,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
+module.exports = { payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };

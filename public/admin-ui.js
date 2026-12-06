@@ -75,7 +75,7 @@
       '<h3>Money (test money)</h3><div class="grid">'+k("Fees earned",N(m.fees))+k("User balances",N(m.balances))+k("Deposits held",N(m.deposits))+k("Default pools",N(m.pools))+k("Funded in",N(m.funded))+k("Sent to banks",N(m.withdrawn))+k("Paid into circles",N(m.paidIn))+k("Paid out",N(m.paidOut))+'</div>'+
       '<div class="sub" style="margin-top:8px">Totals come from receipts (the last 200 per user).</div>'+
       '<h3>Your fees</h3><div class="box feecard" id="admFee"></div>'+
-      '<h3>Tip a user</h3><div class="box" id="admTip"></div>'+
+      '<h3>Pay users</h3><div class="box" id="admTip"></div>'+
       '<h3>Team updates</h3><div class="box" id="admPost"></div>'+
       '<h3>Payout wallet</h3><div class="box"><div class="row"><span>Sends SOL to users who withdraw to their wallet<small>'+esc(o.payoutWallet.address||o.payoutWallet.error||"")+'</small></span><b>'+(o.payoutWallet.sol||0).toFixed(3)+' SOL<br>'+(o.payoutWallet.usdc||0).toFixed(2)+' USDC</b></div><div class="sub">Devnet only. If it runs low, send devnet SOL (faucet.solana.com) or devnet USDC (faucet.circle.com) to the address above.</div></div>'+
       '<h3>Problems ('+o.problems.length+')</h3><div class="box">'+(o.problems.length?o.problems.map(p=>'<div class="row"><span>'+esc(p.text)+'<small>'+esc(p.area)+(p.ref?' · '+esc(p.ref):'')+'</small></span><span class="tag '+p.level+'">'+p.level+'</span></div>').join(""):'<span class="ok">Nothing wrong right now.</span>')+'</div>'+
@@ -138,37 +138,53 @@
     }
     load();
   }
-  // Tip a user: type their Account ID (shown in their Account tab), check who it is, then send from your own balance.
+  // Pay users (payroll): one or many rows, each an 8-digit Account ID or an email plus an amount. Check first, then confirm.
   function tipBox(){
-    const box=document.getElementById("admTip"); if(!box) return; let target=null, key=null;
-    const fcss="width:100%;box-sizing:border-box;padding:13px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--s1);color:var(--text);font-size:15px;font-family:inherit;margin-top:8px";
-    box.innerHTML='<div class="row" style="border:0;padding:0 0 4px;align-items:center"><span>Your balance</span><b id="tpBal">'+N(ME&&ME.wallet)+'</b></div>'+
-      '<input id="tpTo" placeholder="Their Account ID (8 digits)" autocomplete="off" autocapitalize="off" spellcheck="false" style="'+fcss+'">'+
-      '<input id="tpAmt" type="number" inputmode="numeric" min="100" placeholder="Amount in naira (minimum 100)" style="'+fcss+'">'+
-      '<input id="tpNote" maxlength="80" placeholder="Note (optional)" autocomplete="off" style="'+fcss+'">'+
-      '<div id="tpWho" class="sub" style="margin-top:10px"></div>'+
-      '<button class="x" id="tpGo" style="position:static;float:none;width:100%;margin-top:12px;background:var(--green);color:#04130a;border:0;font-weight:700;padding:13px">Review tip</button>'+
-      '<div class="sub" id="tpMsg" style="margin-top:8px">Test money. It moves from your balance to theirs straight away, and they get a receipt.</div>';
+    const box=document.getElementById("admTip"); if(!box) return; let rows=[{to:"",amount:""}], key=null, checked=false;
+    const fcss="box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid var(--line2);background:var(--s1);color:var(--text);font-size:15px;font-family:inherit;min-width:0";
+    box.innerHTML='<div class="row" style="border:0;padding:0 0 6px;align-items:center"><span>Your balance</span><b id="tpBal">'+N(ME&&ME.wallet)+'</b></div>'+
+      '<div id="tpRows"></div>'+
+      '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pill outline sm" id="tpAdd" style="width:auto;padding:9px 16px">+ Add person</button><button class="pill outline sm" id="tpPasteBtn" style="width:auto;padding:9px 16px">Paste a list</button></div>'+
+      '<div id="tpPaste" hidden style="margin-top:10px"><textarea id="tpList" rows="5" placeholder="One person per line:&#10;12345678, 5000&#10;ada@email.com, 2500" style="width:100%;'+fcss+'"></textarea><button class="pill outline sm" id="tpUse" style="width:auto;padding:9px 16px;margin-top:8px">Use this list</button></div>'+
+      '<input id="tpNote" maxlength="80" placeholder="Note for everyone (optional)" autocomplete="off" style="width:100%;margin-top:10px;'+fcss+'">'+
+      '<div id="tpWho" style="margin-top:12px"></div>'+
+      '<button class="x" id="tpGo" style="position:static;float:none;width:100%;margin-top:12px;background:var(--green);color:#04130a;border:0;font-weight:700;padding:13px">Review</button>'+
+      '<div class="sub" id="tpMsg" style="margin-top:8px">Test money. Each person gets it in their balance straight away, with a receipt.</div>';
     const $t=id=>document.getElementById(id), msg=(t,bad)=>{ $t("tpMsg").textContent=t||""; $t("tpMsg").style.color=bad?"var(--bad,#E5484D)":""; };
-    const reset=()=>{ target=null; key=null; $t("tpWho").textContent=""; $t("tpGo").textContent="Review tip"; };
-    ["tpTo","tpAmt","tpNote"].forEach(i=>$t(i).oninput=reset);          // any change means check again
+    const reset=()=>{ checked=false; key=null; $t("tpWho").innerHTML=""; $t("tpGo").textContent="Review"; };
+    function draw(){
+      $t("tpRows").innerHTML=rows.map((r,i)=>'<div style="display:flex;gap:8px;margin-top:8px"><input data-i="'+i+'" data-f="to" value="'+esc(r.to)+'" placeholder="Account ID or email" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1 1 0;'+fcss+'"><input data-i="'+i+'" data-f="amount" value="'+esc(r.amount)+'" type="number" inputmode="numeric" min="100" placeholder="₦" style="width:96px;flex:none;'+fcss+'">'+(rows.length>1?'<button data-del="'+i+'" aria-label="Remove" style="flex:none;border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer">×</button>':'')+'</div>').join("");
+      $t("tpRows").querySelectorAll("input").forEach(e=>e.oninput=()=>{ rows[+e.dataset.i][e.dataset.f]=e.value; reset(); });
+      $t("tpRows").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ rows.splice(+b.dataset.del,1); reset(); draw(); });
+    }
+    function show(r){
+      const list=r.rows.map(x=>'<div class="row" style="padding:7px 0"><span>'+(x.error?'<span style="color:var(--bad,#E5484D)">'+esc(x.to||"(empty)")+' · '+esc(x.error)+'</span>':esc(x.name)+'<small style="display:block;color:var(--muted)">'+esc(x.aid)+(x.email?' · '+esc(x.email):'')+'</small>')+'</span><b>'+(x.error?'':N(x.amount))+'</b></div>').join("");
+      $t("tpWho").innerHTML=list+'<div class="row" style="padding:7px 0;border-top:1px solid var(--line2)"><span><b>Total</b></span><b>'+N(r.total)+'</b></div>';
+    }
+    $t("tpAdd").onclick=()=>{ if(rows.length<50){ rows.push({to:"",amount:""}); reset(); draw(); } };
+    $t("tpPasteBtn").onclick=()=>{ $t("tpPaste").hidden=!$t("tpPaste").hidden; };
+    $t("tpUse").onclick=()=>{
+      const got=$t("tpList").value.split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{ const p=l.split(/[,;\t]+|\s+/).filter(Boolean); return {to:p[0]||"",amount:(p[1]||"").replace(/[^\d]/g,"")}; });
+      if(!got.length) return; rows=got.slice(0,50); $t("tpPaste").hidden=true; $t("tpList").value=""; reset(); draw();
+    };
     $t("tpGo").onclick=async()=>{
-      const to=$t("tpTo").value.trim(), amt=Math.floor(Number($t("tpAmt").value)), note=$t("tpNote").value.trim(); msg("");
-      if(!to){ msg("Enter their Account ID.",1); return; }
-      if(!(amt>=100)){ msg("Enter at least ₦100.",1); return; }
-      if(ME&&amt>ME.wallet){ msg("You only have "+N(ME.wallet)+" in your balance.",1); return; }
-      $t("tpGo").disabled=true;
+      msg(""); const items=rows.filter(r=>r.to.trim()||r.amount); if(!items.length){ msg("Add at least one person.",1); return; }
+      $t("tpGo").disabled=true; const note=$t("tpNote").value.trim();
       try{
-        if(!target){
-          target=await api("/api/admin/tip/lookup?q="+encodeURIComponent(to)); key=Math.random().toString(36).slice(2)+Date.now().toString(36);
-          $t("tpWho").innerHTML='Send <b>'+N(amt)+'</b> to <b>'+esc(target.name)+'</b>'+(target.email?' ('+esc(target.email)+')':'')+'?'; $t("tpGo").textContent="Confirm: send "+N(amt)+" to "+target.name; return;
+        if(!checked){
+          const r=await api("/api/admin/pay",{body:{items,dry:true}}); show(r);
+          if(!r.ok){ msg(r.error,1); return; }
+          key=Math.random().toString(36).slice(2)+Date.now().toString(36); checked=true;
+          $t("tpGo").textContent="Confirm: pay "+r.rows.length+(r.rows.length===1?" person ":" people ")+N(r.total); return;
         }
-        const r=await api("/api/admin/tip",{body:{to:target.uid,amount:amt,note,key}});
+        const r=await api("/api/admin/pay",{body:{items,note,key}});
+        if(!r.ok){ show(r); msg(r.error,1); reset(); return; }
         if(r.me) ME=r.me; try{ renderPortfolio(); }catch(e){}
-        toast(r.duplicate?"That tip was already sent":N(amt)+" sent to "+target.name); tipBox();
+        toast(r.duplicate?"Already sent":"Paid "+r.rows.length+(r.rows.length===1?" person":" people")+" · "+N(r.total)); tipBox();
       }catch(e){ msg(e.message,1); reset(); }
       finally{ const g=$t("tpGo"); if(g) g.disabled=false; }
     };
+    draw();
   }
   async function loadEmpties(){
     const b=document.getElementById("admEmp"); if(!b) return;
