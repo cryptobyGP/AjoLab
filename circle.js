@@ -15,10 +15,19 @@ const now = c => Date.now() + (c.shift || 0);       // demo clock: shift lets us
 const ngn = n => '₦' + Number(n).toLocaleString('en-NG');
 
 /* ---------- users, wallet, receipts ---------- */
+// Short Account ID (8 digits, like an exchange UID). Everyone gets one; people share it so they can be tipped. The long sign-in id stays private.
+function ensureAids() {
+  const used = new Set(Object.values(db.users).map(u => u.aid).filter(Boolean)); let changed = false;
+  for (const u of Object.values(db.users)) if (!u.aid) {
+    let a; do { a = String(10000000 + require('crypto').randomInt(90000000)); } while (used.has(a));
+    u.aid = a; used.add(a); changed = true;
+  }
+  if (changed) save();
+}
 function getUser(uid) { const u = db.users[uid]; if (!u) throw new Error('user not found'); return u; }
 function upsertUser(uid, email) {
   const u = (db.users[uid] = db.users[uid] || { uid, email: email || '', name: '', phone: '', bank: null, wallet: 0, finished: 0, defaults: 0, notes: [], receipts: [], created: Date.now() });
-  if (email && !u.email) u.email = email; save(); return u;
+  if (email && !u.email) u.email = email; ensureAids(); save(); return u;
 }
 function profile(uid, { name, phone, bank }) {
   const u = getUser(uid);
@@ -39,7 +48,7 @@ function receipt(uid, rc) {
   u.receipts.length = Math.min(u.receipts.length, 200); u.notes.length = Math.min(u.notes.length, 200);
   notify.email(u, rc); return rc;
 }
-const pub = u => ({ uid: u.uid, email: u.email, name: u.name, phone: u.phone, bank: u.bank, wallet: u.wallet, finished: u.finished, defaults: u.defaults,
+const pub = u => ({ uid: u.uid, aid: u.aid || (ensureAids(), u.aid), email: u.email, name: u.name, phone: u.phone, bank: u.bank, wallet: u.wallet, finished: u.finished, defaults: u.defaults,
   tier: tierOf(u), ajo: scoreOf(u), account: u.account || null, connector: !!u.connector, sol: u.sol || null, mandate: freshMandate(u) ? { status: u.mandate.status, bank: u.mandate.bank || null } : null, notes: u.notes, receipts: u.receipts });
 
 // Paga reports the final result of a bank transfer. If it failed, the money goes back to the user's balance.
@@ -126,13 +135,13 @@ function claimFees(uid) {
 // The owner tips a user straight from their own balance, by the user's Account ID (their uid). Moves money between two balances, nothing else.
 const bareId = s => String(s || '').trim().replace(/^did:privy:/, '');
 function findUser(q) {
-  q = String(q || '').trim(); if (!q) return null;
-  return Object.values(db.users).find(u => !String(u.uid).startsWith('bot:') && (u.uid === q || bareId(u.uid) === bareId(q) || (u.account && u.account.number === q))) || null;
+  q = String(q || '').trim(); if (!q) return null; ensureAids();
+  return Object.values(db.users).find(u => !String(u.uid).startsWith('bot:') && (u.aid === q || u.uid === q || bareId(u.uid) === bareId(q) || (u.account && u.account.number === q))) || null;
 }
 function tipTarget(fromUid, q) {
   const to = findUser(q); if (!to) throw new Error('No user with that Account ID');
   if (to.uid === fromUid) throw new Error('You cannot tip yourself');
-  return { uid: to.uid, name: to.name || '(no name yet)', email: to.email && !to.email.startsWith('demo:') ? to.email.replace(/^(.).*(@.*)$/, '$1***$2') : '' };
+  return { uid: to.uid, aid: to.aid, name: to.name || '(no name yet)', email: to.email && !to.email.startsWith('demo:') ? to.email.replace(/^(.).*(@.*)$/, '$1***$2') : '' };
 }
 function tip(fromUid, q, amount, note, key) {
   const from = getUser(fromUid); amount = Math.floor(Number(amount));

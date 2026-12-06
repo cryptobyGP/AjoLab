@@ -4,9 +4,13 @@ const assert = require('assert'), circle = require('./circle');
 const fail = (fn, re) => { let e; try { fn(); } catch (x) { e = x.message; } assert.ok(e && re.test(e), 'expected ' + re + ' got ' + e); };
 const owner = circle.upsertUser('did:privy:owner', 'o@x.com'); owner.name = 'Owner'; owner.wallet = 10000;
 const ada = circle.upsertUser('did:privy:ada', 'ada@x.com'); ada.name = 'Ada';
-circle.upsertUser('bot:x', ''); 
+circle.upsertUser('bot:x', '');
+assert.match(owner.aid, /^[1-9]\d{7}$/); assert.match(ada.aid, /^[1-9]\d{7}$/); assert.notEqual(owner.aid, ada.aid); assert.equal(circle.pub(ada).aid, ada.aid);
+const old = require('./store').db.users['did:privy:old'] = { uid: 'did:privy:old', email: '', name: 'Old', wallet: 0, notes: [], receipts: [] };   // a user saved before Account IDs existed
+assert.match(circle.tipTarget('did:privy:owner', 'old').uid, /old/); assert.equal(circle.tipTarget('did:privy:owner', old.aid).name, 'Old');
+
 // look up by Account ID, with or without the did:privy: prefix; email is masked
-assert.equal(circle.tipTarget('did:privy:owner', 'did:privy:ada').name, 'Ada');
+assert.equal(circle.tipTarget('did:privy:owner', ada.aid).name, 'Ada'); assert.equal(circle.tipTarget('did:privy:owner', 'did:privy:ada').name, 'Ada');
 assert.equal(circle.tipTarget('did:privy:owner', 'ada').uid, 'did:privy:ada');
 assert.equal(circle.tipTarget('did:privy:owner', 'did:privy:ada').email, 'a***@x.com');
 fail(() => circle.tipTarget('did:privy:owner', 'nobody'), /No user/);

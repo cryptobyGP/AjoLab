@@ -143,7 +143,7 @@
     const box=document.getElementById("admTip"); if(!box) return; let target=null, key=null;
     const fcss="width:100%;box-sizing:border-box;padding:13px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--s1);color:var(--text);font-size:15px;font-family:inherit;margin-top:8px";
     box.innerHTML='<div class="row" style="border:0;padding:0 0 4px;align-items:center"><span>Your balance</span><b id="tpBal">'+N(ME&&ME.wallet)+'</b></div>'+
-      '<input id="tpTo" placeholder="Their Account ID" autocomplete="off" autocapitalize="off" spellcheck="false" style="'+fcss+'">'+
+      '<input id="tpTo" placeholder="Their Account ID (8 digits)" autocomplete="off" autocapitalize="off" spellcheck="false" style="'+fcss+'">'+
       '<input id="tpAmt" type="number" inputmode="numeric" min="100" placeholder="Amount in naira (minimum 100)" style="'+fcss+'">'+
       '<input id="tpNote" maxlength="80" placeholder="Note (optional)" autocomplete="off" style="'+fcss+'">'+
       '<div id="tpWho" class="sub" style="margin-top:10px"></div>'+
@@ -186,7 +186,7 @@
     try{
       const r=await api("/api/admin/trace?q="+encodeURIComponent(q)), none=!(r.users.length+r.circles.length+r.receipts.length+r.refs.length+r.chain.length); let h="";
       if(none) h='<p class="sub">No match.</p>';
-      if(r.users.length) h+='<h3>People</h3><div class="box">'+r.users.map(u=>'<div class="row"><span>'+esc(u.name||"(no name)")+' · '+esc(u.email||"")+'<small>'+esc(u.uid)+' · joined '+T(u.created)+(u.bank?' · bank '+esc(u.bank.name)+' '+esc(u.bank.account):'')+(u.wallet?' · wallet '+esc(u.wallet):'')+'</small>'+u.recent.map(x=>'<small>'+T(x.at)+' · '+esc(x.title)+' · '+(x.amount?N(x.amount):'')+' · '+esc(x.status)+' · '+esc(x.id)+'</small>').join("")+'</span><b>'+N(u.balance)+'</b></div>').join("")+'</div>';
+      if(r.users.length) h+='<h3>People</h3><div class="box">'+r.users.map(u=>'<div class="row"><span>'+esc(u.name||"(no name)")+' · '+esc(u.email||"")+'<small>'+esc(u.aid||'')+' · '+esc(u.uid)+' · joined '+T(u.created)+(u.bank?' · bank '+esc(u.bank.name)+' '+esc(u.bank.account):'')+(u.wallet?' · wallet '+esc(u.wallet):'')+'</small>'+u.recent.map(x=>'<small>'+T(x.at)+' · '+esc(x.title)+' · '+(x.amount?N(x.amount):'')+' · '+esc(x.status)+' · '+esc(x.id)+'</small>').join("")+'</span><b>'+N(u.balance)+'</b></div>').join("")+'</div>';
       if(r.circles.length) h+='<h3>Circles</h3>'+r.circles.map(c=>'<div class="box"><div class="row" style="border:0;padding-top:0"><span><b>'+esc(c.name)+'</b><small>'+esc(c.id)+' · '+esc(c.status)+' · round '+c.round+' · '+N(c.amount)+' each · pool '+N(c.pool)+'</small></span><span class="tag '+(c.chainValid?'low':'high')+'">'+(c.chainValid?'chain ok':'chain broken')+'</span></div>'+c.members.map(m=>'<div class="row"><span>'+m.slot+'. '+esc(m.name)+'<small>'+(m.deposit?'deposit in':'no deposit')+' · '+(m.paid?'paid this round':'not paid')+(m.defaulted?' · defaulted':'')+(m.auto?' · auto-pay':'')+'</small></span></div>').join("")+'<pre>'+c.ledger.map(l=>T(l.at)+"  "+esc(l.text)).join("\n")+'</pre></div>').join("");
       if(r.receipts.length) h+='<h3>Receipts</h3><div class="box">'+r.receipts.map(x=>'<div class="row"><span>'+esc(x.title)+' · '+esc(x.who)+'<small>'+T(x.at)+' · '+esc(x.id)+' · ref '+esc(x.reference||"-")+' · '+esc(x.status)+(x.fee?' · fee '+N(x.fee):'')+'</small><small>'+esc(x.summary||"")+'</small></span><b>'+(x.amount?N(x.amount):'')+'</b></div>').join("")+'</div>';
       if(r.refs.length) h+='<h3>References</h3><div class="box">'+r.refs.map(x=>'<div class="row"><span>'+esc(x.ref)+'<small>'+esc(JSON.stringify({...x,ref:undefined}))+'</small></span></div>').join("")+'</div>';
@@ -198,10 +198,11 @@
     const ul=document.querySelector("#acctBody ul"); if(!ul||ul.dataset.adm) return; ul.dataset.adm="1";
     try{
       const me=await api("/api/admin/me");
-      const li=document.createElement("li"); li.className="li";
-      if(me.admin){ li.innerHTML='<span>Owner dashboard<small>See how AjoLabs is doing and trace any transaction.</small></span><button class="pill outline sm" style="width:auto;padding:9px 16px">Open</button>'; li.querySelector("button").onclick=open; }
-      else { li.innerHTML='<span>Account ID<small style="word-break:break-all">'+esc(me.uid)+'</small></span>'; }
-      ul.appendChild(li);
+      const id=document.createElement("li"); id.className="li"; const aid=(typeof ME!=="undefined"&&ME&&ME.aid)||"";
+      id.innerHTML='<span>Account ID<small>'+esc(aid||"-")+'</small></span><button class="pill outline sm" style="width:auto;padding:9px 16px">Copy</button>';
+      id.querySelector("button").onclick=async()=>{ try{ await navigator.clipboard.writeText(aid); toast("Account ID copied"); }catch(e){ toast("Account ID: "+aid); } };
+      ul.appendChild(id);
+      if(me.admin){ const li=document.createElement("li"); li.className="li"; li.innerHTML='<span>Owner dashboard<small>See how AjoLabs is doing and trace any transaction.</small></span><button class="pill outline sm" style="width:auto;padding:9px 16px">Open</button>'; li.querySelector("button").onclick=open; ul.appendChild(li); }
     }catch(e){}
   };
 })();

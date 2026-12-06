@@ -82,7 +82,7 @@ function problems() {
   const rank = { high: 0, mid: 1, low: 2 }; return out.sort((a, b) => rank[a.level] - rank[b.level]);
 }
 
-const userView = u => ({ uid: u.uid, name: u.name, email: u.email, phone: u.phone, created: u.created, balance: u.wallet, finished: u.finished, defaults: u.defaults, bank: u.bank ? { name: u.bank.name, account: mask(u.bank.account) } : null, wallet: u.sol ? u.sol.address : null, mandate: u.mandate ? u.mandate.status : null, connector: !!u.connector, receipts: (u.receipts || []).length });
+const userView = u => ({ uid: u.uid, aid: u.aid, name: u.name, email: u.email, phone: u.phone, created: u.created, balance: u.wallet, finished: u.finished, defaults: u.defaults, bank: u.bank ? { name: u.bank.name, account: mask(u.bank.account) } : null, wallet: u.sol ? u.sol.address : null, mandate: u.mandate ? u.mandate.status : null, connector: !!u.connector, receipts: (u.receipts || []).length });
 const circleView = c => ({ id: c.id, name: c.name, status: c.status, round: c.round, amount: c.amount, maxMembers: c.maxMembers, cycleDays: c.cycleDays, created: c.created, pool: c.pool, shortfall: c.shortfall,
   members: c.members.map(m => ({ id: m.id, name: m.name, uid: m.uid, slot: m.slot, paid: m.paid, deposit: m.deposit, defaulted: m.defaulted, covered: m.covered, auto: !!m.auto })),
   ledger: c.ledger.slice(-60), chain: (c.chain || []).map(e => ({ seq: e.seq, at: e.at, kind: e.kind, hash: e.hash.slice(0, 10), sig: e.sig || null, ok: !!e.ok, tries: e.tries || 0 })), chainValid: proof.verifyChain(c) });
@@ -91,7 +91,7 @@ const circleView = c => ({ id: c.id, name: c.name, status: c.status, round: c.ro
 function trace(q) {
   q = String(q || '').trim(); if (q.length < 3) throw new Error('Type at least 3 characters');
   const low = q.toLowerCase(), has = v => v != null && String(v).toLowerCase().includes(low), res = { q, users: [], circles: [], receipts: [], refs: [], chain: [] };
-  for (const u of Object.values(db.users)) if (real(u) && [u.uid, u.email, u.name, u.phone, u.sol && u.sol.address, u.account && u.account.number].some(has)) res.users.push({ ...userView(u), recent: (u.receipts || []).slice(0, 8).map(r => ({ id: r.id, at: r.at, title: r.title, amount: r.amount, status: r.status, reference: r.reference })) });
+  for (const u of Object.values(db.users)) if (real(u) && [u.uid, u.aid, u.email, u.name, u.phone, u.sol && u.sol.address, u.account && u.account.number].some(has)) res.users.push({ ...userView(u), recent: (u.receipts || []).slice(0, 8).map(r => ({ id: r.id, at: r.at, title: r.title, amount: r.amount, status: r.status, reference: r.reference })) });
   for (const c of Object.values(db.circles)) {
     const hit = [c.id, c.name].some(has) || c.members.some(m => has(m.id) || has(m.name) || has(m.uid));
     if (hit) res.circles.push(circleView(c));
