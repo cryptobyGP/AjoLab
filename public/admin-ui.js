@@ -130,10 +130,12 @@
         '<div style="margin:12px 0 4px">'+draw(d.vals,d.labels,"bar",true)+'</div>'+
         '<div class="themeseg" style="margin:8px 0 0">'+FR.map(x=>'<button data-fr="'+x[0]+'" aria-pressed="'+(range===x[0])+'">'+x[1]+'</button>').join("")+'</div>'+
         (open_?'<div class="grid" style="margin-top:16px"><div class="k"><span>Kept so far</span><b>'+N(fees.kept)+'</b></div><div class="k"><span>Claimed</span><b>'+N(fees.claimed)+'</b></div><div class="k"><span>Ready to claim</span><b>'+N(fees.claimable)+'</b></div></div><div class="sub" style="margin-top:8px">'+(100-fees.poolShare)+'% of each fee is yours. '+fees.poolShare+'% goes into the circle\'s default pool.</div>'+(fees.claims.length?'<div style="margin-top:10px">'+fees.claims.map(c=>'<div class="row"><span>Claimed<small>'+T(c.at)+'</small></span><b>'+N(c.amount)+'</b></div>').join("")+'</div>':''):'')+
-        (fees.claimable>0?'<button class="x" id="admClaim" style="position:static;float:none;margin-top:14px;width:100%">Claim '+N(fees.claimable)+' to my balance</button>':'');
+        '<div class="row" style="margin-top:16px;padding:10px 0 0;border-top:1px solid var(--line2);align-items:center"><span>Ready to claim<small>Your share of fees not yet in your balance</small></span><b>'+N(fees.claimable)+'</b></div>'+
+        '<button class="x" id="admClaim" '+(fees.claimable>0?'':'disabled ')+'style="position:static;float:none;margin-top:10px;width:100%;'+(fees.claimable>0?'':'opacity:.5')+'">'+(fees.claimable>0?'Claim '+N(fees.claimable)+' to my balance':'Nothing to claim yet')+'</button>'+
+        (fees.claimable>0?'':'<div class="sub" style="margin-top:8px">Claimed so far: '+N(fees.claimed)+'. New fees show up here after each payout.</div>');
       box.querySelectorAll("[data-fr]").forEach(b=>b.onclick=()=>{ range=b.dataset.fr; setPref("adm-frange",range); load(); });
       document.getElementById("fcArrow").onclick=()=>{ open_=!open_; paint(); };
-      const cl=document.getElementById("admClaim"); if(cl){ let armed=false; cl.onclick=async()=>{ if(!armed){ armed=true; cl.textContent="Tap again to claim"; setTimeout(()=>{ armed=false; cl.textContent="Claim "+N(fees.claimable)+" to my balance"; },5000); return; }
+      const cl=document.getElementById("admClaim"); if(cl&&!cl.disabled){ let armed=false; cl.onclick=async()=>{ if(!armed){ armed=true; cl.textContent="Tap again to claim"; setTimeout(()=>{ armed=false; cl.textContent="Claim "+N(fees.claimable)+" to my balance"; },5000); return; }
         cl.disabled=true; try{ const r=await api("/api/admin/claim",{body:{}}); ME=r.me; renderPortfolio(); toast(N(r.claimed)+" added to your balance"); }catch(e){ toast(e.message); } open(); }; }
     }
     load();
