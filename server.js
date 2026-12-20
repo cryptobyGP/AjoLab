@@ -96,6 +96,7 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/admin/me') return send(res, 200, { admin: admin.isAdmin(uid), uid });
         if (!admin.isAdmin(uid)) return send(res, 403, { error: 'Not allowed' });
         if (p === '/api/admin/overview') return send(res, 200, await admin.overview());
+        if (p === '/api/admin/payees') return send(res, 200, circle.payees(uid, url.searchParams.get('page')));
         if (p === '/api/admin/trace') return send(res, 200, admin.trace(url.searchParams.get('q')));
         if (p === '/api/admin/series') return send(res, 200, admin.series(url.searchParams.get('range')));
         if (m === 'POST' && p === '/api/admin/claim') return send(res, 200, circle.claimFees(uid));

@@ -139,6 +139,13 @@ function findUser(q) {
   q = String(q || '').trim(); if (!q) return null; ensureAids();
   return Object.values(db.users).find(u => !String(u.uid).startsWith('bot:') && (u.aid === q || (q.includes('@') && u.email && u.email.toLowerCase() === q.toLowerCase()) || u.uid === q || bareId(u.uid) === bareId(q) || (u.account && u.account.number === q))) || null;
 }
+// Owner payroll helper: real users (not demo, not you), 50 per page, so the whole list can be paid one page at a time
+function payees(fromUid, page) {
+  ensureAids();
+  const all = Object.values(db.users).filter(u => u.uid !== fromUid && u.aid && u.email && !String(u.email).startsWith('demo:')).sort((a, b) => (a.created || 0) - (b.created || 0) || String(a.aid).localeCompare(b.aid));
+  const pages = Math.max(1, Math.ceil(all.length / 50)), p = Math.min(Math.max(1, Math.floor(Number(page)) || 1), pages);
+  return { page: p, pages, total: all.length, rows: all.slice((p - 1) * 50, p * 50).map(u => ({ aid: u.aid, name: u.name || '(no name yet)' })) };
+}
 function tipTarget(fromUid, q) {
   const to = findUser(q); if (!to) throw new Error('No user with that Account ID or email');
   if (to.uid === fromUid) throw new Error('You cannot tip yourself');
@@ -563,4 +570,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
+module.exports = { payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };

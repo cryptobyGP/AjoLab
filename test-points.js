@@ -38,5 +38,10 @@ const pay = async (c, m, kind) => circle.markPaid((await circle.requestPayment(c
   assert.ok(lb.rows.find(r => r.you).name === 'Tunde'); assert.equal(lb.me.points, 260); assert.ok(lb.me.rank >= 2);
   assert.equal(circle.leaderboard('p9').me.rank, null);
   assert.ok(!JSON.stringify(lb).includes('@'), 'no emails on the board');
+  // Christmas payroll list: real users only, never the owner, 50 per page
+  for (let i = 0; i < 60; i++) { circle.upsertUser('x' + i, 'x' + i + '@x.com'); circle.profile('x' + i, { name: 'X' + i, phone: '1', bank: null }); }
+  circle.upsertUser('demo9', 'demo:9'); const pg = circle.payees('p0', 1), pg2 = circle.payees('p0', 2);
+  assert.equal(pg.rows.length, 50); assert.ok(pg.pages >= 2 && pg2.rows.length > 0); assert.ok(![...pg.rows, ...pg2.rows].some(r => r.aid === circle.getUser('p0').aid), 'not the owner');
+  assert.ok(!JSON.stringify(pg).includes('@'), 'no emails in the list');
   console.log('points ok');
 })().catch(e => { console.error(e); process.exit(1); });
