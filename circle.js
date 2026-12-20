@@ -50,12 +50,13 @@ function receipt(uid, rc) {
   notify.email(u, rc); return rc;
 }
 const pub = u => ({ uid: u.uid, aid: u.aid || (ensureAids(), u.aid), email: u.email, name: u.name, phone: u.phone, bank: u.bank, wallet: u.wallet, finished: u.finished, defaults: u.defaults,
-  tier: tierOf(u), ajo: scoreOf(u), points: pointsOf(u), account: u.account || null, connector: !!u.connector, sol: u.sol || null, mandate: freshMandate(u) ? { status: u.mandate.status, bank: u.mandate.bank || null } : null, notes: u.notes, receipts: u.receipts });
+  tier: tierOf(u), ajo: scoreOf(u), points: pointsOf(u), wd: { bps: WD.bps, min: WD.min, max: WD.max, free: wdFree(u) }, account: u.account || null, connector: !!u.connector, sol: u.sol || null, mandate: freshMandate(u) ? { status: u.mandate.status, bank: u.mandate.bank || null } : null, notes: u.notes, receipts: u.receipts });
 
 // Paga reports the final result of a bank transfer. If it failed, the money goes back to the user's balance.
 function payoutResult(reference, code) {
   const r = db.refs[reference]; if (!r || !r.withdraw || r.refunded || Number(code) === 0) return;
   r.refunded = true; const u = getUser(r.uid); u.wallet += r.amount;
+  if (r.fee) feeBook().kept -= r.fee; if (r.free) delete u.wdFree;                 // a failed transfer gives back the fee and the free one
   receipt(r.uid, { title: 'Transfer failed', summary: `Your ${ngn(r.amount)} transfer to the bank did not go through. The money is back in your balance.`, amount: r.amount, reference, status: 'Failed' }); save();
 }
 // A bank connected in the other mode (simulation vs live) is not real here: forget it so the user can connect again.
@@ -103,16 +104,23 @@ async function payFromBalance(cid, memberId, uid, kind = 'round') {
   try { return await markPaid(r.reference); } catch (e) { u.wallet += c.amount; save(); throw e; }
 }
 
+// Bank transfer fee: 0.5% of the amount, at least ₦30 and at most ₦200, taken out of the amount sent. The first bank transfer of each month is free.
+const WD = { bps: 50, min: 30, max: 200 };
+const wdFee = amount => Math.min(WD.max, Math.max(WD.min, Math.round(amount * WD.bps / 10000)));
+const monthKey = () => new Date().toISOString().slice(0, 7);
+const wdFree = u => u.wdFree !== monthKey();
 async function withdraw(uid, amount) {
   const u = getUser(uid); amount = Math.floor(Number(amount));
   if (!(amount >= 100)) throw new Error('Minimum transfer is ₦100');
   if (!u.bank) throw new Error('Add your bank account first');
   if (amount > u.wallet) throw new Error('Not enough in your balance');
   if (paga.MODE !== 'mock' && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(u.bank.code || '')) throw new Error('Please choose your bank again (Account > Bank > Change). It was saved before Paga went live.');
+  const free = wdFree(u), fee = free ? 0 : wdFee(amount), net = amount - fee;
   const reference = 'wd-' + id(5); u.wallet -= amount; db.refs[reference] = { withdraw: true, uid, amount, refunded: false }; save();
   try {
-    const r = await paga.payout({ reference, amount, bankCode: u.bank.code, accountNumber: u.bank.account, name: u.name || u.email, phone: u.phone, email: u.email });
-    receipt(uid, { title: 'Transfer to bank', summary: `${ngn(amount)} sent to account ending ${u.bank.account.slice(-4)} through Paga.`, amount, reference, kind: 'withdraw', status: r.status === 'SUCCESS' ? 'Successful' : r.status });
+    const r = await paga.payout({ reference, amount: net, bankCode: u.bank.code, accountNumber: u.bank.account, name: u.name || u.email, phone: u.phone, email: u.email });
+    if (fee) { feeBook().kept += fee; db.refs[reference].fee = fee; } else { u.wdFree = monthKey(); db.refs[reference].free = true; }
+    receipt(uid, { title: 'Transfer to bank', summary: `${ngn(net)} sent to account ending ${u.bank.account.slice(-4)} through Paga.` + (fee ? ` A transfer fee of ${ngn(fee)} was taken from the ${ngn(amount)}.` : ' This one was free: your first transfer of the month.'), amount, reference, kind: 'withdraw', status: r.status === 'SUCCESS' ? 'Successful' : r.status });
   } catch (e) { u.wallet += amount; db.refs[reference].refunded = true; save(); throw new Error('Transfer failed, your money is still in your balance. ' + e.message); }
   save(); return pub(u);
 }
@@ -570,4 +578,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
+module.exports = { wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
