@@ -5,6 +5,7 @@ const proof = require('./proof');
 const { db, save, id } = require('./store');
 
 const FEE_BPS = 100;                 // 1% service fee (placeholder)
+const REBATE_PCT = 10;             // % of each fee set aside to be returned to members who paid every round on time
 const POOL_SHARE = 25;               // % of each fee that goes into the circle's default pool (placeholder)
 const DAY = 86400000;
 const FUND_WINDOW = DAY;             // round 1: 24h for everyone to fund
@@ -424,7 +425,7 @@ async function send(c, kind, to, amount, note, fee = 0) {
   if (amount <= 0) return;
   const u = getUser(to.uid); u.wallet += amount;
   log(c, `${note}: ${ngn(amount)} to ${to.name}`);
-  const T = { payout: ['Payout received', `Your round ${c.round} payout from ${c.name} is in your balance.${fee ? ` A service fee of ${ngn(fee)} (1% of the pot) was taken.` : ''}`], hb: ['Holdback released', `A held-back part of your payout from ${c.name} is now in your balance.`], dep: ['Deposit returned', `Your deposit for ${c.name} is back in your balance.`] }[kind];
+  const T = { payout: ['Payout received', `Your round ${c.round} payout from ${c.name} is in your balance.${fee ? ` A service fee of ${ngn(fee)} (1% of the pot) was taken.` : ''}`], rebate: ['Fee rebate', `A rebate of the service fees ${c.name} paid. You paid every round on time.`], hb: ['Holdback released', `A held-back part of your payout from ${c.name} is now in your balance.`], dep: ['Deposit returned', `Your deposit for ${c.name} is back in your balance.`] }[kind];
   receipt(to.uid, { title: T[0], summary: T[1], amount, reference: `${kind}-${c.id}-r${c.round}-${to.id}`, circleName: c.name, kind, ...(fee ? { fee } : {}) });
 }
 
@@ -434,7 +435,7 @@ async function runPayout(c) {
   const t = tier(to.uid), owedLater = c.amount * (N - c.round);
   const hb = Math.floor(owedLater * t.pct / 100), short = c.shortfall || 0;
   const net = pot - fee - hb - short;
-  const share = Math.floor(fee * POOL_SHARE / 100); c.pool += share; feeBook().kept += fee - share; to.hb += hb; to.hbTotal = hb;
+  const share = Math.floor(fee * POOL_SHARE / 100), reb = Math.floor(fee * REBATE_PCT / 100); c.pool += share; c.rebate = (c.rebate || 0) + reb; feeBook().kept += fee - share - reb; to.hb += hb; to.hbTotal = hb;
   log(c, `Round ${c.round} complete. Pot ${ngn(pot)}, fee ${ngn(fee)}${hb ? `, holdback ${ngn(hb)} (${t.pct}%)` : ''}${short ? `, uncovered shortfall ${ngn(short)}` : ''}.`);
   proof.record(c, 'payout', { round: c.round, seat: proof.refOf(c, to), pot, fee, holdback: hb, shortfall: short, net });
   await send(c, 'payout', to, net, 'Payout', fee);
@@ -454,6 +455,11 @@ async function runPayout(c) {
         if (mu.finished === 1 && c.owner && c.owner !== m.uid) award(c.owner, 'invite', PTS.invite, c.id, 'inv-' + c.id + '-' + m.uid);
       }
     }
+    // fee rebate: the part of the fees set aside goes equally to members who paid every round on time; anything left over goes back to AjoLabs
+    const clean = m => { const h = (db.users[m.uid].history || []).filter(x => x.cid === c.id); return !m.defaulted && h.length >= N && h.every(x => x.onTime); };
+    const pot = c.rebate || 0, good = c.members.filter(clean), each = good.length ? Math.floor(pot / good.length) : 0;
+    for (const m of good) await send(c, 'rebate', m, each, 'Fee rebate');
+    c.rebate = 0; feeBook().kept += pot - each * good.length;
     c.status = 'completed'; log(c, 'Circle complete. Everyone has been paid.'); proof.record(c, 'completed', { rounds: N }); return;
   }
   c.round++; c.cycleStartAt = now(c); c.shortfall = 0;
