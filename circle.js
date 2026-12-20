@@ -49,7 +49,7 @@ function receipt(uid, rc) {
   notify.email(u, rc); return rc;
 }
 const pub = u => ({ uid: u.uid, aid: u.aid || (ensureAids(), u.aid), email: u.email, name: u.name, phone: u.phone, bank: u.bank, wallet: u.wallet, finished: u.finished, defaults: u.defaults,
-  tier: tierOf(u), ajo: scoreOf(u), account: u.account || null, connector: !!u.connector, sol: u.sol || null, mandate: freshMandate(u) ? { status: u.mandate.status, bank: u.mandate.bank || null } : null, notes: u.notes, receipts: u.receipts });
+  tier: tierOf(u), ajo: scoreOf(u), points: pointsOf(u), account: u.account || null, connector: !!u.connector, sol: u.sol || null, mandate: freshMandate(u) ? { status: u.mandate.status, bank: u.mandate.bank || null } : null, notes: u.notes, receipts: u.receipts });
 
 // Paga reports the final result of a bank transfer. If it failed, the money goes back to the user's balance.
 function payoutResult(reference, code) {
@@ -243,6 +243,27 @@ function scoreOf(u) {
   return { score, level, onTime, late, missed, finished };
 }
 
+/* ---------- Points: earned for finishing, never bought, no cash value ---------- */
+// +10 per on-time payment, +100 when a circle is finished, +50 to the circle's creator when a member finishes their very first circle (capped).
+const PTS = { ontime: 10, finished: 100, invite: 50 }, INVITE_CAP = 500;
+function award(uid, kind, amt, cid, key) {
+  const u = db.users[uid]; if (!u || !(amt > 0)) return 0;
+  const p = (u.points = u.points || { total: 0, log: [] });
+  if (p.log.some(e => e.k === key)) return 0;                                   // the same event never counts twice
+  if (kind === 'invite') { const got = p.log.filter(e => e.kind === 'invite').reduce((a, e) => a + e.amt, 0); amt = Math.min(amt, INVITE_CAP - got); if (amt <= 0) return 0; }
+  p.total += amt; p.log.unshift({ at: Date.now(), kind, amt, cid, k: key }); p.log.length = Math.min(p.log.length, 200);
+  return amt;
+}
+const pointsOf = u => { const p = u.points || { total: 0, log: [] }; return { total: p.total, recent: p.log.slice(0, 6).map(e => ({ at: e.at, kind: e.kind, amt: e.amt })) }; };
+function leaderboard(uid) {
+  const all = Object.values(db.users).filter(u => u.points && u.points.total > 0 && u.name)
+    .sort((a, b) => b.points.total - a.points.total || (a.created || 0) - (b.created || 0));
+  const short = n => { const p = String(n).trim().split(/\s+/); return p.length > 1 ? p[0] + ' ' + p[p.length - 1][0].toUpperCase() + '.' : p[0]; };
+  const rows = all.slice(0, 20).map((u, i) => ({ rank: i + 1, name: short(u.name), points: u.points.total, you: u.uid === uid }));
+  const at = all.findIndex(u => u.uid === uid), me = db.users[uid];
+  return { rows, me: { rank: at >= 0 ? at + 1 : null, points: me && me.points ? me.points.total : 0 }, total: all.length };
+}
+
 /* ---------- circle lifecycle ---------- */
 function get(cid) { const c = db.circles[cid]; if (!c) throw new Error('circle not found'); return c; }
 
@@ -389,6 +410,7 @@ async function markPaid(reference) {
   if (m.paid) throw new Error('already paid or covered this round');
   const onTime = now(c) <= deadline(c);
   ref.done = true; m.paid = true; noteRound(m.uid, c, onTime);
+  if (onTime) award(m.uid, 'ontime', PTS.ontime, c.id, 'ot-' + c.id + '-' + c.round);
   proof.record(c, 'payment', { round: c.round, seat: proof.refOf(c, m), amount: c.amount, onTime });
   const n = c.members.filter(x => x.paid).length;
   log(c, `${m.name} paid (${n} of ${c.members.length})`);
@@ -426,7 +448,11 @@ async function runPayout(c) {
   if (c.round === N) {                                  // last round: return deposits, update trust
     for (const m of c.members) {
       if (m.deposit > 0) { const d = m.deposit; m.deposit = 0; await send(c, 'dep', m, d, 'Deposit returned'); }
-      if (!m.defaulted) getUser(m.uid).finished++;
+      if (!m.defaulted) {
+        const mu = getUser(m.uid); mu.finished++;
+        award(m.uid, 'finished', PTS.finished, c.id, 'fin-' + c.id);
+        if (mu.finished === 1 && c.owner && c.owner !== m.uid) award(c.owner, 'invite', PTS.invite, c.id, 'inv-' + c.id + '-' + m.uid);
+      }
     }
     c.status = 'completed'; log(c, 'Circle complete. Everyone has been paid.'); proof.record(c, 'completed', { rounds: N }); return;
   }
@@ -531,4 +557,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
+module.exports = { leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };

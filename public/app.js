@@ -324,6 +324,10 @@ function renderPortfolio(){
   $("#noteBody").innerHTML=notes.length?notes.slice(0,6).map(n=>'<div class="nrow '+(n.read?"":"new")+'" '+(n.receipt?' data-rc="'+n.receipt+'"':'')+'><b>'+esc(n.title)+'</b><small>'+esc(n.text)+' '+ago(n.at)+'</small></div>').join(""):'<p class="empty">Nothing yet. You will see payments and payouts here.</p>';
   const rcs=ME.receipts||[];
   $("#rcBody").innerHTML=rcs.length?rcs.slice(0,8).map(r=>'<div class="nrow" data-rc="'+r.id+'"><div class="row"><b>'+esc(r.title)+'</b><span style="color:'+(rcDir(r)==="in"?"var(--paidt)":rcDir(r)==="out"?"var(--badt)":"inherit")+'">'+(r.amount!=null?rcSign(r)+money(r.amount):"")+'</span></div><small>'+(r.circleName?esc(r.circleName)+", ":"")+ago(r.at)+'</small></div>').join(""):'<p class="empty">Receipts for every payment and transfer will show here.</p>';
+  const pt=ME.points||{total:0,recent:[]}; $("#ptTotal").textContent=pt.total.toLocaleString();
+  const PN={ontime:"On-time payment",finished:"Circle finished",invite:"A friend you brought finished"};
+  $("#ptRecent").innerHTML=pt.recent.length?'<ul style="padding:0;margin-top:8px">'+pt.recent.map(e=>'<li class="li" style="font-size:14px"><span>'+(PN[e.kind]||esc(e.kind))+'<small>'+ago(e.at)+'</small></span><b style="font-weight:500">+'+e.amt+'</b></li>').join("")+'</ul>':'<p class="empty">Pay on time to earn your first points.</p>';
+  const lb=$("#lbBtn"); if(lb) lb.onclick=leaderboardSheet;
   const aj=ME.ajo||{score:null,level:"New",onTime:0,late:0};
   $("#recScore").textContent=aj.score==null?"New":aj.score+" · "+aj.level;
   $("#recScoreNote").textContent=aj.score==null?"Builds as you pay on time":aj.onTime+" on time, "+aj.late+" late";
@@ -334,6 +338,17 @@ function renderPortfolio(){
   $$("#themeSeg button").forEach(b=>b.onclick=()=>{ setTheme(b.dataset.t); $$("#themeSeg button").forEach(x=>x.setAttribute("aria-pressed",x===b)); });
   const eb=$("#editBank"); if(eb) eb.onclick=()=>bankSheet();
   if(ME.notes&&ME.notes.some(n=>!n.read)&&page==="portfolio") api("/api/me/read",{body:{}}).then(m=>{ME.notes=m.notes.map(n=>({...n,read:false}));}).catch(()=>{});
+}
+
+/* ---------- points leaderboard: first name and last initial only ---------- */
+async function leaderboardSheet(){
+  sheet('<h3>Leaderboard</h3><p class="empty">Loading...</p>');
+  try{
+    const d=await api("/api/leaderboard");
+    const rows=d.rows.length?'<ul style="padding:0">'+d.rows.map(r=>'<li class="li"'+(r.you?' style="font-weight:600"':'')+'><span>'+r.rank+'. '+esc(r.name)+(r.you?" (you)":"")+'</span><b style="font-weight:500">'+r.points.toLocaleString()+'</b></li>').join("")+'</ul>':'<p class="empty">Nobody has points yet. Pay on time and finish a circle to be first.</p>';
+    const you=d.me.rank&&d.me.rank>d.rows.length?'<p style="margin-top:10px">You are #'+d.me.rank+' with '+d.me.points.toLocaleString()+' points.</p>':"";
+    sheet('<h3>Leaderboard</h3><p style="margin:4px 0 12px">Points are for finishing circles, not for farming. They have no cash value.</p>'+rows+you+'<button class="pill outline block abtn" data-close style="margin-top:14px">Close</button>');
+  }catch(e){ sheet('<h3>Leaderboard</h3><p class="empty">Could not load. Try again.</p>'); }
 }
 /* ---------- proof on Solana: each payment and payout is also written to Solana devnet, where nobody can edit it ---------- */
 function proofCard(c){

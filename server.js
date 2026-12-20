@@ -119,6 +119,7 @@ const server = http.createServer(async (req, res) => {
       if (m === 'POST' && p === '/api/chat') { const u = circle.getUser(uid); return send(res, 200, await chat.send(uid, u, (await json(req)).text)); }
       if (m === 'GET' && p === '/api/feed') return send(res, 200, feed.list());
       if (m === 'GET' && p === '/api/banks') return send(res, 200, await paga.banks());
+      if (m === 'GET' && p === '/api/leaderboard') return send(res, 200, circle.leaderboard(uid));
       if (m === 'GET' && p === '/api/me') return send(res, 200, circle.pub(circle.getUser(uid)));
       if (m === 'POST' && p === '/api/me') { const out = circle.profile(uid, await json(req)); circle.welcome(uid); return send(res, 200, out); }
       if (m === 'POST' && p === '/api/me/read') { const u = circle.getUser(uid); u.notes.forEach(n => (n.read = true)); require('./store').save(); return send(res, 200, circle.pub(u)); }
