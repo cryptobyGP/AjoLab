@@ -30,8 +30,10 @@ function upsertUser(uid, email) {
   const u = (db.users[uid] = db.users[uid] || { uid, email: email || '', name: '', phone: '', bank: null, wallet: 0, finished: 0, defaults: 0, notes: [], receipts: [], created: Date.now() });
   if (email && !u.email) u.email = email; ensureAids(); save(); return u;
 }
-function profile(uid, { name, phone, bank }) {
+function profile(uid, { name, phone, bank, embAddr }) {
   const u = getUser(uid);
+  // Display only. This address comes from the browser, so it never moves money.
+  if (embAddr != null) { if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(embAddr))) throw new Error('Bad wallet address'); if (!u.emb || u.emb.address !== embAddr) u.emb = { address: String(embAddr), at: Date.now(), network: 'devnet' }; }
   if (name != null) u.name = String(name).trim().slice(0, 40);
   if (phone != null) u.phone = String(phone).replace(/\s/g, '').slice(0, 20);
   if (bank) {
@@ -50,7 +52,7 @@ function receipt(uid, rc) {
   notify.email(u, rc); return rc;
 }
 const pub = u => ({ uid: u.uid, aid: u.aid || (ensureAids(), u.aid), email: u.email, name: u.name, phone: u.phone, bank: u.bank, wallet: u.wallet, finished: u.finished, defaults: u.defaults,
-  tier: tierOf(u), ajo: scoreOf(u), points: pointsOf(u), wd: { bps: WD.bps, min: WD.min, max: WD.max, free: wdFree(u) }, account: u.account || null, connector: !!u.connector, sol: u.sol || null, mandate: freshMandate(u) ? { status: u.mandate.status, bank: u.mandate.bank || null } : null, notes: u.notes, receipts: u.receipts });
+  tier: tierOf(u), ajo: scoreOf(u), points: pointsOf(u), wd: { bps: WD.bps, min: WD.min, max: WD.max, free: wdFree(u) }, account: u.account || null, connector: !!u.connector, sol: u.sol || null, emb: u.emb || null, mandate: freshMandate(u) ? { status: u.mandate.status, bank: u.mandate.bank || null } : null, notes: u.notes, receipts: u.receipts });
 
 // Paga reports the final result of a bank transfer. If it failed, the money goes back to the user's balance.
 function payoutResult(reference, code) {

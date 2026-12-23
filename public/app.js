@@ -15,7 +15,7 @@ $("#sheet").addEventListener("click",e=>{ if(e.target.id==="sheet"||e.target.clo
 /* ---------- auth (Privy, with a demo fallback) ---------- */
 let CONFIG={}, ME=null, TOKEN_FN=null, EMAIL="";
 const b64u=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-const Auth={ready:false,authenticated:false,login:null,logout:null,token:null,email:""};
+const Auth={emb:"",ready:false,authenticated:false,login:null,logout:null,token:null,email:""};
 
 async function startPrivy(appId){
   const [React,DOM,P]=await Promise.all([
@@ -24,6 +24,8 @@ async function startPrivy(appId){
     import("https://esm.sh/@privy-io/react-auth@2?deps=react@18.3.1,react-dom@18.3.1")
   ]);
   const h=(React.default||React).createElement, {PrivyProvider,usePrivy}=P;
+  let SW=null; try{ SW=await import("https://esm.sh/@privy-io/react-auth@2/solana?deps=react@18.3.1,react-dom@18.3.1"); }catch(e){}
+  const asked={};
   function Bridge(){
     const p=usePrivy();
     Auth.ready=p.ready; Auth.authenticated=p.authenticated;
@@ -31,11 +33,20 @@ async function startPrivy(appId){
     Auth.token=()=>p.getAccessToken();
     Auth.email=(p.user&&((p.user.email&&p.user.email.address)||(p.user.google&&p.user.google.email)))||"";
     window.dispatchEvent(new Event("ajoauth"));
+    // Solana wallet for every user, new and old. Wrapped so sign-in never breaks.
+    let sw=null; try{ sw=SW&&SW.useSolanaWallets?SW.useSolanaWallets():null; }catch(e){}
+    const React_=React.default||React;
+    React_.useEffect(()=>{ (async()=>{ try{
+      if(!p.ready||!p.authenticated||!p.user||!sw||!sw.ready) return;
+      let w=(sw.wallets||[]).find(x=>x.walletClientType==="privy")||(sw.wallets||[])[0];
+      if(!w&&!asked[p.user.id]&&sw.createWallet){ asked[p.user.id]=1; w=await sw.createWallet(); }
+      if(w&&w.address&&w.address!==Auth.emb){ Auth.emb=w.address; window.dispatchEvent(new Event("ajoemb")); }
+    }catch(e){ console.warn("wallet",e&&e.message); } })(); });
     return null;
   }
   const root=(DOM.default||DOM).createRoot?(DOM.default||DOM):DOM;
   const el=document.createElement("div"); document.body.appendChild(el);
-  root.createRoot(el).render(h(PrivyProvider,{appId,config:{loginMethods:["google","email"],appearance:{theme:"dark",accentColor:"#3FD68B"}}},h(Bridge)));
+  root.createRoot(el).render(h(PrivyProvider,{appId,config:{loginMethods:["google","email"],embeddedWallets:{solana:{createOnLogin:"users-without-wallets"}},appearance:{theme:"dark",accentColor:"#3FD68B"}}},h(Bridge)));
 }
 
 function demoToken(){ const e=localStorage.getItem("ajo_demo_email"); return e?"demo."+b64u(e):null; }
@@ -79,6 +90,7 @@ $("#wContinue").onclick=async()=>{
   } else { localStorage.setItem("ajo_demo_email",e); await enter(); }
 };
 $("#wEmail").addEventListener("keydown",e=>{ if(e.key==="Enter") $("#wContinue").click(); });
+window.addEventListener("ajoemb",async()=>{ try{ if(!ME||!Auth.emb||(ME.emb&&ME.emb.address===Auth.emb)) return; ME=await api("/api/me",{body:{embAddr:Auth.emb}}); if(typeof renderEmb==="function") renderEmb(); }catch(e){} });
 window.addEventListener("ajoauth",()=>{
   if(!Auth.ready) return;
   if(Auth.authenticated){ if(!ME&&!entering){ pending=null; enter(); } return; }
@@ -667,7 +679,9 @@ async function walletFundSheet(){
       try{ const n=await solPay(cfg,tok,amt,t=>b.textContent=t); closeSheet(); renderPortfolio(); seenSync(); toast(money(n)+" added from your wallet"); }
       catch(e){ err.textContent=solErr(e); b.disabled=false; b.textContent="Pay from my wallet"; } }; });
 }
-function renderWallet(){ const t=$("#pfWalletTxt"); if(!t||!ME) return; const w=ME.sol; if(w){ if(!renderWallet.done||renderWallet.done!==w.address){ renderWallet.done=w.address; loadUsd(); } } else { renderWallet.done=null; loadUsd(); }
+function renderEmb(){ const b=$("#pfEmb"); if(!b||!ME) return; const a=ME.emb&&ME.emb.address; b.innerHTML=a?'<div class="ph"><div><h4>Your Solana wallet</h4><p>Devnet, test coins only. '+esc(a.slice(0,6))+"..."+esc(a.slice(-6))+'</p></div><button class="pill outline" id="embCopy">Copy</button></div>':'<div class="ph"><div><h4>Your Solana wallet</h4><p>Setting it up. It shows here after you sign in again.</p></div></div>';
+  const c=$("#embCopy"); if(c) c.onclick=()=>{ (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(a):Promise.reject()).then(()=>toast("Address copied"),()=>toast(a)); }; }
+function renderWallet(){ renderEmb(); const t=$("#pfWalletTxt"); if(!t||!ME) return; const w=ME.sol; if(w){ if(!renderWallet.done||renderWallet.done!==w.address){ renderWallet.done=w.address; loadUsd(); } } else { renderWallet.done=null; loadUsd(); }
   t.innerHTML=w?'<span style="color:var(--mint)">&#9679;</span> '+esc(w.address.slice(0,4))+"..."+esc(w.address.slice(-4))+' · devnet':"Connect Solana wallet"; }
 $("#pfWallet").onclick=async()=>{
   if(ME&&ME.sol){ return sheet('<h2>Solana wallet</h2><p class="alede">Connected on <b>devnet</b> (test network).</p><div class="card"><div class="row"><span>Address</span><b style="font-size:12px;word-break:break-all;text-align:right">'+esc(ME.sol.address)+'</b></div></div><button class="pill outline block abtn" id="wOff">Disconnect wallet</button><button class="pill block abtn" data-close>Close</button>',()=>{ $("#wOff").onclick=async()=>{ try{ ME=await api("/api/wallet",{body:{unlink:true}}); closeSheet(); renderPortfolio(); toast("Wallet disconnected"); }catch(e){ toast(e.message); } }; }); }
