@@ -148,6 +148,7 @@
       '<div id="tpRows"></div>'+
       '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pill outline sm" id="tpAdd" style="width:auto;padding:9px 16px">+ Add person</button><button class="pill outline sm" id="tpPasteBtn" style="width:auto;padding:9px 16px">Paste a list</button></div>'+
       '<div style="margin-top:10px;padding:12px;border:1px solid var(--line2);border-radius:12px"><div class="sub" style="margin:0 0 8px">Christmas: add every user, 50 at a time</div><div style="display:flex;gap:8px"><input id="tpXAmt" inputmode="numeric" value="500" aria-label="Amount each" style="width:100px;'+fcss+'"><button class="pill outline sm" id="tpXmas" style="width:auto;padding:9px 16px;flex:1">Load page 1</button></div></div>'+
+      '<div style="margin-top:10px;padding:12px;border:1px solid var(--line2);border-radius:12px"><div class="sub" style="margin:0 0 8px">Reset test money: every user balance to ₦0</div><div style="display:flex;gap:8px"><input id="brWord" placeholder="Type BURN" autocomplete="off" style="width:110px;'+fcss+'"><button class="pill outline sm" id="brGo" style="width:auto;padding:9px 16px;flex:1">Burn all balances</button></div></div>'+
       '<div id="tpPaste" hidden style="margin-top:10px"><textarea id="tpList" rows="5" placeholder="One person per line:&#10;12345678, 5000&#10;ada@email.com, 2500" style="width:100%;'+fcss+'"></textarea><button class="pill outline sm" id="tpUse" style="width:auto;padding:9px 16px;margin-top:8px">Use this list</button></div>'+
       '<input id="tpNote" maxlength="80" placeholder="Note for everyone (optional)" autocomplete="off" style="width:100%;margin-top:10px;'+fcss+'">'+
       '<div id="tpWho" style="margin-top:12px"></div>'+
@@ -165,6 +166,7 @@
       $t("tpWho").innerHTML=list+'<div class="row" style="padding:7px 0;border-top:1px solid var(--line2)"><span><b>Total</b></span><b>'+N(r.total)+'</b></div>';
     }
     $t("tpAdd").onclick=()=>{ if(rows.length<50){ rows.push({to:"",amount:""}); reset(); draw(); } };
+    $t("brGo").onclick=async()=>{ try{ const d=await api("/api/admin/burn",{body:{confirm:$t("brWord").value.trim()}}); msg("Done. "+d.users+" balances reset, ₦"+Number(d.total).toLocaleString("en-NG")+" burned."); $t("brWord").value=""; }catch(e){ msg(e.message,1); } };
     let xp=1; $t("tpXmas").onclick=async()=>{
       const amt=($t("tpXAmt").value||"").replace(/[^\d]/g,""); if(+amt<100){ msg("Minimum is ₦100 each.",1); return; }
       try{ const d=await api("/api/admin/payees?page="+xp); if(!d.rows.length){ msg("No users to add.",1); return; }

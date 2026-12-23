@@ -43,6 +43,17 @@ function profile(uid, { name, phone, bank, embAddr }) {
   }
   save(); return pub(u);
 }
+// Test money only: set every user's naira balance to 0. Circles, receipts and points are not touched.
+function burnBalances(confirm) {
+  if (confirm !== 'BURN') throw new Error('Type BURN to confirm');
+  let users = 0, total = 0;
+  for (const u of Object.values(db.users)) {
+    const w = Math.max(0, Math.round(u.wallet || 0)); if (!w) continue;
+    u.wallet = 0; users++; total += w;
+    if (!String(u.uid).startsWith('bot:')) receipt(u.uid, { title: 'Test balance reset', summary: `Your test balance of ₦${w.toLocaleString('en-NG')} was reset to ₦0.`, reference: 'rst-' + id(4), kind: 'wallet' });
+  }
+  db.meta = db.meta || {}; db.meta.burned = { at: Date.now(), users, total }; save(); return { users, total };
+}
 // A receipt is a record of money that moved. It also shows up as a notification and goes to email.
 function receipt(uid, rc) {
   const u = db.users[uid]; if (!u) return;
@@ -580,4 +591,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
+module.exports = { burnBalances, wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
