@@ -40,6 +40,7 @@ async function startPrivy(appId){
       if(!p.ready||!p.authenticated||!p.user||!sw||!sw.ready) return;
       let w=(sw.wallets||[]).find(x=>x.walletClientType==="privy")||(sw.wallets||[])[0];
       if(!w&&!asked[p.user.id]&&sw.createWallet){ asked[p.user.id]=1; w=await sw.createWallet(); }
+      if(w) Auth.embW=w;
       if(w&&w.address&&w.address!==Auth.emb){ Auth.emb=w.address; window.dispatchEvent(new Event("ajoemb")); }
     }catch(e){ console.warn("wallet",e&&e.message); } })(); });
     return null;
@@ -645,12 +646,12 @@ const SOL_LOGO='<svg class="tk" viewBox="0 0 40 40" aria-hidden="true"><defs><li
 const USDC_LOGO='<svg class="tk" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2775CA"/><path d="M20.600 28.600v-1.800c2.200-.3 3.600-1.500 3.600-3.300 0-2.200-1.700-2.900-4-3.500-1.500-.4-2-.7-2-1.400 0-.6.600-1.100 1.600-1.100 1.100 0 1.800.4 2.200 1.300l1.900-.9c-.6-1.200-1.700-2-3.200-2.200v-1.700h-1.900v1.700c-2 .3-3.300 1.600-3.300 3.200 0 2.100 1.600 2.800 3.900 3.400 1.700.5 2.100.8 2.100 1.500 0 .7-.7 1.200-1.800 1.200-1.300 0-2.200-.6-2.600-1.700l-2 .9c.6 1.500 1.800 2.300 3.500 2.600v1.800z" fill="#fff"/><path d="M12.200 20c0-3.700 2.400-6.900 5.800-8v-2.100c-4.500 1.200-7.800 5.200-7.800 10.100s3.300 8.900 7.800 10.100V28c-3.400-1.100-5.800-4.300-5.800-8zm15.600 0c0 3.700-2.400 6.900-5.800 8v2.100c4.500-1.200 7.800-5.200 7.800-10.100s-3.300-8.900-7.800-10.100V12c3.400 1.100 5.800 4.300 5.800 8z" fill="#fff"/></svg>';
 const TOK={SOL:{logo:SOL_LOGO,name:"SOL"},USDC:{logo:USDC_LOGO,name:"USDC"}};
 // Send SOL or USDC (devnet) from the connected wallet to AjoLabs. The server checks it on Solana and adds the naira to your balance.
-async function solPay(cfg,token,amount,status){
-  const prov=walletProv(); if(!prov) throw new Error("Open AjoLabs in your Solana wallet's browser (Phantom, Solflare, Backpack...) to pay.");
+async function solPay(cfg,token,amount,status,provIn){
+  const prov=provIn||walletProv(); if(!prov) throw new Error("Open AjoLabs in your Solana wallet's browser (Phantom, Solflare, Backpack...) to pay.");
   if(!ME.sol) throw new Error("Connect your Solana wallet first (Portfolio > Connect Solana wallet).");
   status("Approve in your wallet...");
   const W=await import("https://esm.sh/@solana/web3.js@1.95.3");
-  await prov.connect(); const from=prov.publicKey||(await prov.connect()).publicKey;
+  const from=provIn?provIn.publicKey:(await prov.connect(),prov.publicKey||(await prov.connect()).publicKey);
   if(from.toString()!==ME.sol.address) throw new Error("Use the wallet you connected: "+ME.sol.address.slice(0,4)+"..."+ME.sol.address.slice(-4));
   const conn=new W.Connection("https://api.devnet.solana.com","confirmed"), tx=new W.Transaction(), to=new W.PublicKey(cfg.treasury);
   if(token==="USDC"){
@@ -667,7 +668,8 @@ async function solPay(cfg,token,amount,status){
   throw new Error("Still confirming. Check your balance in a minute.");
 }
 const solErr=e=>/reject|denied|cancel/i.test(e.message||"")?"Wallet request cancelled":(/insufficient|0x1|debit an account|could not find account|invalid account/i.test(e.message||"")?"Not enough devnet funds in this wallet. Free test SOL: faucet.solana.com. Free test USDC: faucet.circle.com (choose Solana Devnet).":(e.message||"Wallet payment failed"));
-async function walletFundSheet(){
+async function walletFundSheet(provIn){
+  if(provIn&&provIn.type==='click') provIn=null;
   let cfg; try{ cfg=await api("/api/wallet/config"); }catch(e){ return toast(e.message); }
   if(!cfg.treasury) return toast("Wallet payments are not switched on yet");
   let tok="USDC"; const rate=t=>t==="USDC"?cfg.ngnPerUsd:cfg.solUsd*cfg.ngnPerUsd;
@@ -676,11 +678,30 @@ async function walletFundSheet(){
     $$("#sTok button").forEach(b=>b.onclick=()=>{ tok=b.dataset.t; $$("#sTok button").forEach(x=>x.setAttribute("aria-pressed",x===b)); $("#sAmt").value=tok==="USDC"?5:0.1; est(); });
     $("#sGo").onclick=async()=>{ const b=$("#sGo"), err=$("#sErr"); err.textContent=""; const amt=+$("#sAmt").value; if(!(amt>0)) return err.textContent="Enter an amount";
       b.disabled=true;
-      try{ const n=await solPay(cfg,tok,amt,t=>b.textContent=t); closeSheet(); renderPortfolio(); seenSync(); toast(money(n)+" added from your wallet"); }
+      try{ const n=await solPay(cfg,tok,amt,t=>b.textContent=t,provIn); closeSheet(); renderPortfolio(); seenSync(); toast(money(n)+" added from your wallet"); }
       catch(e){ err.textContent=solErr(e); b.disabled=false; b.textContent="Pay from my wallet"; } }; });
 }
-function renderEmb(){ const b=$("#pfEmb"); if(!b||!ME) return; const a=ME.emb&&ME.emb.address; b.innerHTML=a?'<div class="ph"><div><h4>Your Solana wallet</h4><p>Devnet, test coins only. '+esc(a.slice(0,6))+"..."+esc(a.slice(-6))+'</p><p id="embBal">Checking balance...</p></div><button class="pill outline" id="embCopy">Copy</button></div>':'<div class="ph"><div><h4>Your Solana wallet</h4><p>Setting it up. It shows here after you sign in again.</p></div></div>';
+async function embFund(){
+  try{
+    const w=Auth.embW; if(!w||!ME.emb) throw new Error("Wallet is not ready yet. Sign in again.");
+    if(ME.sol&&ME.sol.address!==ME.emb.address) throw new Error("Disconnect your other wallet first (Portfolio > wallet).");
+    const W=await import("https://esm.sh/@solana/web3.js@1.95.3"), pk=new W.PublicKey(ME.emb.address);
+    if(!ME.sol){
+      const message="AjoLabs: link wallet "+ME.emb.address+" to my account at "+Date.now();
+      const sig=await w.signMessage(new TextEncoder().encode(message));
+      let bin=""; new Uint8Array(sig.signature||sig).forEach(b=>bin+=String.fromCharCode(b));
+      ME=await api("/api/wallet",{body:{address:ME.emb.address,message,signature:btoa(bin)}});
+    }
+    const conn=new W.Connection("https://api.devnet.solana.com","confirmed");
+    const prov={publicKey:pk,signTransaction:w.signTransaction?(tx=>w.signTransaction(tx)):null,
+      signAndSendTransaction:async tx=>({signature:await w.sendTransaction(tx,conn)})};
+    if(!prov.signTransaction) delete prov.signTransaction;
+    walletFundSheet(prov);
+  }catch(e){ toast(solErr(e)); }
+}
+function renderEmb(){ const b=$("#pfEmb"); if(!b||!ME) return; const a=ME.emb&&ME.emb.address; b.innerHTML=a?'<div class="ph"><div><h4>Your Solana wallet</h4><p>Devnet, test coins only. '+esc(a.slice(0,6))+"..."+esc(a.slice(-6))+'</p><p id="embBal">Checking balance...</p></div><div style="display:flex;gap:6px;flex-direction:column"><button class="pill outline" id="embCopy">Copy</button><button class="pill" id="embFund">Add to naira</button></div></div>':'<div class="ph"><div><h4>Your Solana wallet</h4><p>Setting it up. It shows here after you sign in again.</p></div></div>';
   if(a) api("/api/emb/balance").then(r=>{ const e=$("#embBal"); if(e) e.textContent=(+r.sol.toFixed(4))+" SOL · "+(+r.usdc.toFixed(2))+" USDC"; }).catch(()=>{ const e=$("#embBal"); if(e) e.textContent="Balance unavailable"; });
+  const f=$("#embFund"); if(f) f.onclick=embFund;
   const c=$("#embCopy"); if(c) c.onclick=()=>{ (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(a):Promise.reject()).then(()=>toast("Address copied"),()=>toast(a)); }; }
 function renderWallet(){ renderEmb(); const t=$("#pfWalletTxt"); if(!t||!ME) return; const w=ME.sol; if(w){ if(!renderWallet.done||renderWallet.done!==w.address){ renderWallet.done=w.address; loadUsd(); } } else { renderWallet.done=null; loadUsd(); }
   t.innerHTML=w?'<span style="color:var(--mint)">&#9679;</span> '+esc(w.address.slice(0,4))+"..."+esc(w.address.slice(-4))+' · devnet':"Connect Solana wallet"; }
