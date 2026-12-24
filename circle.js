@@ -54,6 +54,40 @@ function burnBalances(confirm) {
   }
   db.meta = db.meta || {}; db.meta.burned = { at: Date.now(), users, total }; save(); return { users, total };
 }
+/* ---------- tags (@name) and sending to a tag. Moves naira between balances, no limit, small fee to the owner. ---------- */
+const SEND = { bps: 25, min: 10, max: 100, minAmt: 10 };
+const RESERVED = ['admin', 'ajolabs', 'ajolab', 'support', 'help', 'official', 'team', 'staff', 'moderator', 'paga', 'privy', 'solana', 'root', 'system'];
+const cleanTag = t => String(t || '').trim().replace(/^@/, '').toLowerCase();
+const sendFee = amount => Math.min(SEND.max, Math.max(SEND.min, Math.round(amount * SEND.bps / 10000)));
+const byTag = t => Object.values(db.users).find(u => u.tag === t);
+const shortName = n => { const p = String(n || '').trim().split(/\s+/).filter(Boolean); return !p.length ? '' : p.length > 1 ? p[0] + ' ' + p[p.length - 1][0].toUpperCase() + '.' : p[0]; };
+function claimTag(uid, tag) {
+  const u = getUser(uid); if (u.tag) throw new Error('You already have a tag: @' + u.tag);
+  const t = cleanTag(tag);
+  if (!/^[a-z0-9_]{3,15}$/.test(t)) throw new Error('Use 3 to 15 letters, numbers or underscore');
+  if (RESERVED.includes(t) || /ajolab/.test(t)) throw new Error('That tag is reserved');
+  if (byTag(t)) throw new Error('That tag is taken');
+  u.tag = t; u.tagAt = Date.now(); save(); return pub(u);
+}
+function tagLookup(uid, tag) {
+  const t = cleanTag(tag), to = t && byTag(t); if (!to) throw new Error('No one has that tag');
+  if (to.uid === uid) throw new Error('That is your own tag');
+  return { tag: to.tag, name: shortName(to.name) || 'AjoLabs user' };
+}
+function sendToTag(fromUid, tag, amount, key) {
+  const from = getUser(fromUid); amount = Math.floor(Number(amount));
+  const ref = 'snd-' + String(key || id(6)).replace(/[^\w-]/g, '').slice(0, 40);
+  if (db.refs[ref]) return { me: pub(from), duplicate: true };                 // same tap sent twice: only the first one counts
+  const t = tagLookup(fromUid, tag), to = byTag(t.tag);
+  if (!(amount >= SEND.minAmt)) throw new Error('Minimum is ' + ngn(SEND.minAmt));
+  const fee = sendFee(amount);
+  if (amount + fee > from.wallet) throw new Error('Not enough in your balance. You need ' + ngn(amount + fee) + ' with the fee.');
+  from.wallet -= amount + fee; to.wallet += amount; feeBook().kept += fee;
+  db.refs[ref] = { send: true, done: true, from: fromUid, to: to.uid, amount, fee };
+  receipt(fromUid, { title: 'Money sent', summary: `You sent ${ngn(amount)} to @${to.tag}. Fee ${ngn(fee)}.`, amount: amount + fee, reference: ref, kind: 'send' });
+  receipt(to.uid, { title: 'Money received', summary: `@${from.tag || shortName(from.name) || 'Someone'} sent you ${ngn(amount)}. It is in your balance.`, amount, reference: ref, kind: 'send' });
+  save(); return { me: pub(from), to: t, amount, fee };
+}
 // A receipt is a record of money that moved. It also shows up as a notification and goes to email.
 function receipt(uid, rc) {
   const u = db.users[uid]; if (!u) return;
@@ -63,7 +97,7 @@ function receipt(uid, rc) {
   notify.email(u, rc); return rc;
 }
 const pub = u => ({ uid: u.uid, aid: u.aid || (ensureAids(), u.aid), email: u.email, name: u.name, phone: u.phone, bank: u.bank, wallet: u.wallet, finished: u.finished, defaults: u.defaults,
-  tier: tierOf(u), ajo: scoreOf(u), points: pointsOf(u), wd: { bps: WD.bps, min: WD.min, max: WD.max, free: wdFree(u) }, account: u.account || null, connector: !!u.connector, sol: u.sol || null, emb: u.emb || null, mandate: freshMandate(u) ? { status: u.mandate.status, bank: u.mandate.bank || null } : null, notes: u.notes, receipts: u.receipts });
+  tag: u.tag || null, send: SEND, tier: tierOf(u), ajo: scoreOf(u), points: pointsOf(u), wd: { bps: WD.bps, min: WD.min, max: WD.max, free: wdFree(u) }, account: u.account || null, connector: !!u.connector, sol: u.sol || null, emb: u.emb || null, mandate: freshMandate(u) ? { status: u.mandate.status, bank: u.mandate.bank || null } : null, notes: u.notes, receipts: u.receipts });
 
 // Paga reports the final result of a bank transfer. If it failed, the money goes back to the user's balance.
 function payoutResult(reference, code) {
@@ -288,7 +322,7 @@ function leaderboard(uid) {
   const all = Object.values(db.users).filter(u => u.points && u.points.total > 0 && u.name)
     .sort((a, b) => b.points.total - a.points.total || (a.created || 0) - (b.created || 0));
   const short = n => { const p = String(n).trim().split(/\s+/); return p.length > 1 ? p[0] + ' ' + p[p.length - 1][0].toUpperCase() + '.' : p[0]; };
-  const rows = all.slice(0, 20).map((u, i) => ({ rank: i + 1, name: short(u.name), points: u.points.total, you: u.uid === uid }));
+  const rows = all.slice(0, 20).map((u, i) => ({ rank: i + 1, name: u.tag ? '@' + u.tag : short(u.name), points: u.points.total, you: u.uid === uid }));
   const at = all.findIndex(u => u.uid === uid), me = db.users[uid];
   return { rows, me: { rank: at >= 0 ? at + 1 : null, points: me && me.points ? me.points.total : 0 }, total: all.length };
 }
@@ -591,4 +625,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { burnBalances, wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
+module.exports = { claimTag, tagLookup, sendToTag, sendFee, SEND, burnBalances, wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };

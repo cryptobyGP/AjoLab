@@ -699,7 +699,26 @@ async function embFund(){
     walletFundSheet(prov);
   }catch(e){ toast(solErr(e)); }
 }
-function renderEmb(){ const b=$("#pfEmb"); if(!b||!ME) return; const a=ME.emb&&ME.emb.address; b.innerHTML=a?'<div class="ph"><div><h4>Your Solana wallet</h4><p>Devnet, test coins only. '+esc(a.slice(0,6))+"..."+esc(a.slice(-6))+'</p><p id="embBal">Checking balance...</p></div><div style="display:flex;gap:6px;flex-direction:column"><button class="pill outline" id="embCopy">Copy</button><button class="pill" id="embFund">Add to naira</button></div></div>':'<div class="ph"><div><h4>Your Solana wallet</h4><p>Setting it up. It shows here after you sign in again.</p></div></div>';
+function renderTag(){ const b=$("#pfTag"); if(!b||!ME) return;
+  b.innerHTML=ME.tag?'<div class="ph"><div><h4>@'+esc(ME.tag)+'</h4><p>Your AjoLabs tag. Friends can send you money with it.</p></div><button class="pill" id="tagSend">Send</button></div>'
+    :'<div class="ph"><div><h4>Claim your tag</h4><p>Pick a name like @finn. You can only pick once.</p></div><button class="pill" id="tagClaim">Claim</button></div>';
+  if($("#tagClaim")) $("#tagClaim").onclick=tagSheet; if($("#tagSend")) $("#tagSend").onclick=sendSheet; }
+function tagSheet(){
+  sheet('<h2>Claim your tag</h2><p class="alede">3 to 15 letters, numbers or underscore. It cannot be changed later.</p><label for="tgIn">Tag</label><input id="tgIn" maxlength="16" autocapitalize="none" autocomplete="off" placeholder="@yourname"><div id="tgErr" style="color:var(--bad);font-size:14px;margin-top:10px"></div><button class="pill block abtn" id="tgGo">Claim tag</button><button class="pill outline block abtn" data-close>Cancel</button>',
+  ()=>{ $("#tgGo").onclick=async()=>{ const b=$("#tgGo"); b.disabled=true; try{ ME=await api("/api/tag",{body:{tag:$("#tgIn").value}}); closeSheet(); renderTag(); toast("Your tag is @"+ME.tag); }catch(e){ $("#tgErr").textContent=e.message; b.disabled=false; } }; });
+}
+function sendSheet(){
+  const S=ME.send||{bps:25,min:10,max:100,minAmt:10}; let found=null;
+  const fee=n=>Math.min(S.max,Math.max(S.min,Math.round(n*S.bps/10000)));
+  sheet('<h2>Send money</h2><p class="alede">Send from your balance to anyone with a tag. It arrives at once and cannot be undone.</p><label for="sdTag">Their tag</label><input id="sdTag" maxlength="16" autocapitalize="none" autocomplete="off" placeholder="@tag"><div id="sdWho" style="font-size:14px;margin-top:6px;min-height:20px"></div><label for="sdAmt">Amount (₦)</label><input id="sdAmt" inputmode="numeric" placeholder="0"><div id="sdFee" class="alede" style="margin-top:6px"></div><div id="sdErr" style="color:var(--bad);font-size:14px;margin-top:10px"></div><button class="pill block abtn" id="sdGo">Send</button><button class="pill outline block abtn" data-close>Cancel</button>',
+  ()=>{ const upd=()=>{ const n=+($("#sdAmt").value.replace(/[^\d]/g,""))||0; $("#sdFee").textContent=n?("Fee "+money(fee(n))+". Total "+money(n+fee(n))+" from your balance."):"Small fee: "+(S.bps/100)+"% (min "+money(S.min)+", max "+money(S.max)+")."; }; upd(); $("#sdAmt").oninput=upd;
+    let tm; $("#sdTag").oninput=()=>{ found=null; clearTimeout(tm); const v=$("#sdTag").value.trim(); $("#sdWho").textContent=""; if(v.replace("@","").length<3) return; tm=setTimeout(async()=>{ try{ found=await api("/api/tag/lookup?q="+encodeURIComponent(v)); $("#sdWho").innerHTML='<span style="color:var(--mint)">&#10003;</span> '+esc(found.name)+" (@"+esc(found.tag)+")"; }catch(e){ $("#sdWho").textContent=e.message; } },350); };
+    const key="s"+Date.now()+Math.random().toString(36).slice(2,6);
+    $("#sdGo").onclick=async()=>{ const b=$("#sdGo"), n=+($("#sdAmt").value.replace(/[^\d]/g,""))||0; $("#sdErr").textContent=""; if(!found) return $("#sdErr").textContent="Enter a tag that exists"; if(n<S.minAmt) return $("#sdErr").textContent="Minimum is "+money(S.minAmt);
+      b.disabled=true; b.textContent="Sending...";
+      try{ const r=await api("/api/send",{body:{tag:found.tag,amount:n,key}}); ME=r.me; closeSheet(); renderPortfolio(); seenSync(); toast(money(n)+" sent to @"+found.tag); }catch(e){ $("#sdErr").textContent=e.message; b.disabled=false; b.textContent="Send"; } }; });
+}
+function renderEmb(){ renderTag(); const b=$("#pfEmb"); if(!b||!ME) return; const a=ME.emb&&ME.emb.address; b.innerHTML=a?'<div class="ph"><div><h4>Your Solana wallet</h4><p>Devnet, test coins only. '+esc(a.slice(0,6))+"..."+esc(a.slice(-6))+'</p><p id="embBal">Checking balance...</p></div><div style="display:flex;gap:6px;flex-direction:column"><button class="pill outline" id="embCopy">Copy</button><button class="pill" id="embFund">Add to naira</button></div></div>':'<div class="ph"><div><h4>Your Solana wallet</h4><p>Setting it up. It shows here after you sign in again.</p></div></div>';
   if(a) api("/api/emb/balance").then(r=>{ const e=$("#embBal"); if(e) e.textContent=(+r.sol.toFixed(4))+" SOL · "+(+r.usdc.toFixed(2))+" USDC"; }).catch(()=>{ const e=$("#embBal"); if(e) e.textContent="Balance unavailable"; });
   const f=$("#embFund"); if(f) f.onclick=embFund;
   const c=$("#embCopy"); if(c) c.onclick=()=>{ (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(a):Promise.reject()).then(()=>toast("Address copied"),()=>toast(a)); }; }

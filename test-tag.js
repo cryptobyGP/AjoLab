@@ -1,0 +1,15 @@
+const assert=require('assert');process.env.PAGA_MODE='mock';
+const c=require('./circle');
+const a=c.upsertUser('t1','a@b.c'), b=c.upsertUser('t2','b@b.c'); a.name='Finn Offiong'; b.name='Amina Okon'; a.wallet=10000;
+assert.throws(()=>c.claimTag('t1','ab'),/3 to 15/); assert.throws(()=>c.claimTag('t1','Admin'),/reserved/);
+c.claimTag('t1','@Finn'); assert.strictEqual(a.tag,'finn'); assert.throws(()=>c.claimTag('t1','other'),/already/);
+assert.throws(()=>c.claimTag('t2','FINN'),/taken/); c.claimTag('t2','amina');
+assert.deepStrictEqual(c.tagLookup('t1','@amina'),{tag:'amina',name:'Amina O.'});
+assert.throws(()=>c.tagLookup('t1','finn'),/own/);
+const kept=()=>c.feeStatus().kept;
+const k0=kept(); const r=c.sendToTag('t1','amina',5000,'k1');
+assert.strictEqual(r.fee,13); assert.strictEqual(a.wallet,10000-5013); assert.strictEqual(b.wallet,5000); assert.strictEqual(kept()-k0,13);
+assert(c.sendToTag('t1','amina',5000,'k1').duplicate); assert.strictEqual(b.wallet,5000);
+assert.throws(()=>c.sendToTag('t1','amina',99999,'k2'),/Not enough/);
+assert.strictEqual(c.sendFee(100),10); assert.strictEqual(c.sendFee(10000000),100);
+console.log('tag ok');process.exit(0);
