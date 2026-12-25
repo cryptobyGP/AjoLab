@@ -88,6 +88,31 @@ function sendToTag(fromUid, tag, amount, key) {
   receipt(to.uid, { title: 'Money received', summary: `@${from.tag || shortName(from.name) || 'Someone'} sent you ${ngn(amount)}. It is in your balance.`, amount, reference: ref, kind: 'send' });
   save(); return { me: pub(from), to: t, amount, fee };
 }
+/* ---------- owner announcement by email. Each key sends at most once per person. ---------- */
+const notifyMod = () => require('./notify');
+let announceRun = null;
+function announceTargets(key) {
+  db.meta = db.meta || {}; db.meta.announced = db.meta.announced || {}; const done = db.meta.announced[key] || [], seen = new Set(done.map(d => ((db.users[d] || {}).email || '').toLowerCase())), out = [];
+  for (const u of Object.values(db.users)) {
+    if (String(u.uid).startsWith('bot:') || !u.email || u.email.startsWith('demo:') || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u.email)) continue;
+    const e = u.email.toLowerCase(); if (seen.has(e) || done.includes(u.uid)) continue; seen.add(e); out.push(u);
+  }
+  return out;
+}
+function announce(adminUid, { subject, body, test, key, confirm }) {
+  const n = notifyMod(); if (!n.enabled) throw new Error('Email is not set up on the server yet');
+  subject = String(subject || '').trim(); body = String(body || '').trim();
+  if (!subject || body.length < 10) throw new Error('Write a subject and a message');
+  if (test) { const me = getUser(adminUid); if (!me.email || me.email.startsWith('demo:')) throw new Error('Your account has no email'); n.announce(me, '[Test] ' + subject, body); return { test: true, to: me.email }; }
+  if (confirm !== 'SEND') throw new Error('Type SEND to confirm');
+  key = String(key || 'a' + Date.now()).replace(/[^\w-]/g, '').slice(0, 40);
+  if (announceRun && !announceRun.done) throw new Error('A send is already running');
+  const list = announceTargets(key); if (!list.length) return { total: 0, started: false };
+  const run = announceRun = { key, total: list.length, sent: 0, failed: 0, done: false };
+  (async () => { for (const u of list) { const ok = await n.announce(u, subject, body); if (ok) { run.sent++; (db.meta.announced[key] = db.meta.announced[key] || []).push(u.uid); } else run.failed++; if ((run.sent + run.failed) % 10 === 0) save(); } run.done = true; save(); })().catch(() => { run.done = true; });
+  return { total: list.length, started: true, key };
+}
+const announceStatus = () => announceRun || { total: 0, sent: 0, failed: 0, done: true };
 // A receipt is a record of money that moved. It also shows up as a notification and goes to email.
 function receipt(uid, rc) {
   const u = db.users[uid]; if (!u) return;
@@ -625,4 +650,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { claimTag, tagLookup, sendToTag, sendFee, SEND, burnBalances, wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
+module.exports = { announce, announceStatus, announceTargets, claimTag, tagLookup, sendToTag, sendFee, SEND, burnBalances, wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };

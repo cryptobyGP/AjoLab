@@ -137,6 +137,19 @@ async function welcome(user, acc) {
 }
 
 // Chat alerts. Plain emails with no secrets: the owner is told a user wrote, the user is told the team replied.
+// An announcement from the owner (for example Merry Christmas). Plain paragraphs, greets the user by first name.
+async function announce(user, subject, body) {
+  if (!ON || !user.email || user.email.startsWith('demo:')) return false;
+  const first = (user.name || '').trim().split(/\s+/)[0] || 'there';
+  const paras = String(body || '').split(/\n{2,}/).map(x => x.trim()).filter(Boolean);
+  const html = `<div style="background:#f3f8f5;padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:480px;margin:auto;background:#ffffff;border-radius:20px;overflow:hidden;color:#111">
+    <div style="background:#0b0f0d;padding:26px 24px;text-align:center"><img src="${SITE}/logo-email.png" width="56" height="56" alt="AjoLabs" style="display:block;margin:0 auto 10px;border-radius:16px"><div style="color:#ffffff;font-size:20px">AjoLabs</div></div>
+    <div style="padding:26px 24px"><p style="margin:0 0 14px;font-size:18px">Hi ${esc(first)},</p>${paras.map(x => `<p style="color:#333;line-height:1.6;margin:0 0 14px">${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}
+    <p style="margin:22px 0 6px"><a href="${esc(SITE)}" style="display:inline-block;background:#3fd68b;color:#0b1a12;padding:13px 24px;border-radius:99px;text-decoration:none;font-weight:bold">Open AjoLabs</a></p>
+    <p style="color:#888;font-size:12px;line-height:1.5;margin:18px 0 0">AjoLabs runs with test money. You are getting this because you have an AjoLabs account.</p></div></div></div>`;
+  const text = `Hi ${first},\n\n${paras.join('\n\n')}\n\nOpen AjoLabs: ${SITE}\n\nAjoLabs runs with test money. You are getting this because you have an AjoLabs account.`;
+  return sendMail({ from: FROM, to: [user.email], subject: String(subject).slice(0, 120), html, text }, 'announcement');
+}
 async function chatAlert(to, user, text, flagged) {
   if (!ON) return;
   const who = esc(user.name || user.email || 'A user');
@@ -149,4 +162,4 @@ async function chatReply(user, text) {
   await sendMail({ from: FROM, to: [user.email], subject: 'The AjoLabs team replied', html, text: `The AjoLabs team replied: ${String(text).slice(0, 400)}` }, 'chat reply');
 }
 
-module.exports = { email, otp, reminder, welcome, chatAlert, chatReply, enabled: ON };
+module.exports = { announce, email, otp, reminder, welcome, chatAlert, chatReply, enabled: ON };

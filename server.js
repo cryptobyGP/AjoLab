@@ -100,6 +100,8 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/admin/trace') return send(res, 200, admin.trace(url.searchParams.get('q')));
         if (p === '/api/admin/series') return send(res, 200, admin.series(url.searchParams.get('range')));
         if (m === 'POST' && p === '/api/admin/burn') return send(res, 200, circle.burnBalances((await json(req)).confirm));
+        if (m === 'POST' && p === '/api/admin/announce') return send(res, 200, circle.announce(uid, await json(req)));
+        if (p === '/api/admin/announce/status') return send(res, 200, circle.announceStatus());
         if (m === 'POST' && p === '/api/admin/claim') return send(res, 200, circle.claimFees(uid));
         if (m === 'POST' && p === '/api/admin/pay') { const b = await json(req); return send(res, 200, circle.payMany(uid, b.items, b.note, b.key || ('s' + Date.now()), !!b.dry)); }
         if (p === '/api/admin/tip/lookup') return send(res, 200, circle.tipTarget(uid, url.searchParams.get('q')));
