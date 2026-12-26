@@ -110,6 +110,8 @@ async function enter(){
     if(ap){ history.replaceState(null,"",location.pathname); await refresh(); approveSheet(ap); }
     if(j){ history.replaceState(null,"",location.pathname); openApp("join"); $("#jCode").value=j; lookup(); }
     await refresh();
+    // Phone browsers drop a page that is in the background. Put the person back on the screen they were on.
+    try{ const v=JSON.parse(sessionStorage.getItem('ajo_view')||'null'); if(v&&!j&&!ap&&Date.now()-v.at<6*3600e3&&v.page){ sessionStorage.removeItem('ajo_view'); openApp(v.page==='circle'?'portfolio':v.page); if(v.page==='circle'&&v.circle) await openCircle(v.circle); } }catch(e){}
   }catch(e){ if(!/sign in/i.test(e.message)) werr(e.message); }
   entering=false;
 }
@@ -243,7 +245,7 @@ const appMenu=$("#appMenu"),appMenuBtn=$("#appMenuBtn");
 const setAppMenu=o=>{appMenu.classList.toggle("open",o);appMenuBtn.setAttribute("aria-expanded",o);};
 appMenuBtn.onclick=()=>setAppMenu(!appMenu.classList.contains("open"));
 function showPage(id){
-  page=id; PAGES.forEach(p=>$("#p-"+p).classList.toggle("on",p===id));
+  page=id; try{ sessionStorage.setItem('ajo_view',JSON.stringify({page:id,circle:curId||null,at:Date.now()})); }catch(e){} PAGES.forEach(p=>$("#p-"+p).classList.toggle("on",p===id));
   appMenu.querySelectorAll("[data-page]").forEach(b=>{if(b.dataset.page===id)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
   if(id==="updates") markFeedSeen();
   navSeg.render(); setAppMenu(false); feedDot();
@@ -257,7 +259,7 @@ function openApp(id){
   if(!ME){ showWelcome(); return; }
   setMenu(false); appEl.classList.add("on"); appEl.setAttribute("aria-hidden","false"); document.body.classList.add("locked"); showPage(id||"portfolio");
 }
-function closeApp(){appEl.classList.remove("on");appEl.setAttribute("aria-hidden","true");document.body.classList.remove("locked");setAppMenu(false);closeSheet();}
+function closeApp(){ try{ sessionStorage.removeItem('ajo_view'); }catch(e){} appEl.classList.remove("on");appEl.setAttribute("aria-hidden","true");document.body.classList.remove("locked");setAppMenu(false);closeSheet();}
 document.addEventListener("click",e=>{const o=e.target.closest("[data-open]");if(o)openApp(o.dataset.open);});
 appEl.addEventListener("click",e=>{const g=e.target.closest("[data-page]");if(g)showPage(g.dataset.page);});
 $("#closeApp").onclick=closeApp; $("#backSite").onclick=closeApp;
