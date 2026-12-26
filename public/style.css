@@ -760,3 +760,13 @@ img.paga{height:26px;width:26px;border-radius:7px;display:block}
 .chatform{display:flex;gap:8px;align-items:flex-end}.chatform textarea{flex:1;resize:none;min-height:44px;max-height:110px;margin:0;padding:11px 14px;border-radius:22px}
 .chatform .pill{flex:none;padding:12px 20px}
 .chatform textarea{border:1px solid var(--line);font-family:inherit;font-size:16px;background:var(--panel2);color:var(--hi);line-height:1.35}.chatform textarea:focus{outline:0;border-color:var(--green)}
+
+/* tag and wallet cards: text gets the room, buttons stay small */
+#pfTag .ph,#pfEmb .ph{align-items:center;border-bottom:0}
+#pfTag .ph>div:first-child,#pfEmb .ph>div:first-child{flex:1;min-width:0}
+#pfTag .ph .pill,#pfEmb .ph .pill{width:auto;flex:none;min-width:0;padding:10px 20px;font-size:15px}
+#pfEmb .ph>div:last-child{flex:none;align-items:stretch}
+#pfTag .ph,#pfEmb .ph{padding:0}
+#pfTag .ph h4,#pfEmb .ph h4{font-size:19px}
+#pfTag .ph p,#pfEmb .ph p{font-size:14px;line-height:1.4}
+#pfEmb .ph .pill{padding:8px 16px;font-size:14px}
