@@ -168,12 +168,27 @@ async function startCheckout(uid, amount) {
   save(); return { reference, checkoutUrl: r.checkoutUrl || (r.raw && (r.raw.redirectUrl || r.raw.checkoutUrl || r.raw.paymentUrl)) || null, raw: r.raw };
 }
 // Pay a deposit or round from the user's balance, no checkout page needed.
-async function payFromBalance(cid, memberId, uid, kind = 'round') {
+// One money action per person at a time, so two quick taps can't both pass the balance check.
+const _locks = {};
+function withLock(key, fn) {
+  const prev = _locks[key] || Promise.resolve();
+  const run = prev.catch(() => {}).then(fn);
+  _locks[key] = run.catch(() => {});
+  run.finally(() => { if (_locks[key] === _p) delete _locks[key]; }).catch(() => {});
+  const _p = _locks[key];
+  return run;
+}
+function payFromBalance(cid, memberId, uid, kind = 'round') { return withLock('u:' + uid, () => _payFromBalance(cid, memberId, uid, kind)); }
+async function _payFromBalance(cid, memberId, uid, kind) {
   const c = get(cid), u = getUser(uid);
   if (u.wallet < c.amount) throw new Error(`Your balance is ${ngn(u.wallet)}. Add ${ngn(c.amount - u.wallet)} more to your Paga account first.`);
   const r = await requestPayment(cid, memberId, kind, true);
   u.wallet -= c.amount; save();
-  try { return await markPaid(r.reference); } catch (e) { u.wallet += c.amount; save(); throw e; }
+  try {
+    const out = await markPaid(r.reference);
+    if (out && out.duplicate) { u.wallet += c.amount; save(); }   // already paid: give the money back
+    return out;
+  } catch (e) { u.wallet += c.amount; save(); throw e; }
 }
 
 // Bank transfer fee: 0.5% of the amount, at least ₦30 and at most ₦200, taken out of the amount sent. The first bank transfer of each month is free.
@@ -181,7 +196,8 @@ const WD = { bps: 50, min: 30, max: 200 };
 const wdFee = amount => Math.min(WD.max, Math.max(WD.min, Math.round(amount * WD.bps / 10000)));
 const monthKey = () => new Date().toISOString().slice(0, 7);
 const wdFree = u => u.wdFree !== monthKey();
-async function withdraw(uid, amount) {
+function withdraw(uid, amount) { return withLock('u:' + uid, () => _withdraw(uid, amount)); }
+async function _withdraw(uid, amount) {
   const u = getUser(uid); amount = Math.floor(Number(amount));
   if (!(amount >= 100)) throw new Error('Minimum transfer is ₦100');
   if (!u.bank) throw new Error('Add your bank account first');
@@ -272,7 +288,8 @@ function payMany(fromUid, items, note, key, dry) {
 }
 
 // Send naira from the balance to the user's connected Solana wallet, as devnet SOL at the fixed demo rate.
-async function withdrawToWallet(uid, amount, token = 'SOL') {
+function withdrawToWallet(uid, amount, token = 'SOL') { return withLock('u:' + uid, () => _withdrawToWallet(uid, amount, token)); }
+async function _withdrawToWallet(uid, amount, token) {
   const sw = require('./solsend'), u = getUser(uid); amount = Math.floor(Number(amount)); token = token === 'USDC' ? 'USDC' : 'SOL';
   if (!u.sol) throw new Error('Connect a wallet first');
   if (!(amount >= 500)) throw new Error('Minimum transfer to a wallet is ₦500');
@@ -357,8 +374,9 @@ function get(cid) { const c = db.circles[cid]; if (!c) throw new Error('circle n
 
 const GOALS = ['rent', 'school', 'detty', 'business', 'owambe', 'emergency'];   // what a circle is saving for (optional)
 function createCircle({ name, amount, maxMembers, cycleDays, goal }, uid) {
-  if (!(amount > 0)) throw new Error('amount must be greater than 0');
-  if (!(maxMembers >= 3 && maxMembers <= 10)) throw new Error('circle size must be 3 to 10');
+  amount = Number(amount); maxMembers = Number(maxMembers); cycleDays = Number(cycleDays);
+  if (!Number.isSafeInteger(amount) || amount < 100 || amount > 10000000) throw new Error('amount must be a whole number of naira, from ₦100 to ₦10,000,000');
+  if (!Number.isInteger(maxMembers) || maxMembers < 3 || maxMembers > 10) throw new Error('circle size must be 3 to 10');
   if (![7, 14, 30].includes(cycleDays)) throw new Error('cycleDays must be 7, 14 or 30');
   const c = { id: id(4), name, amount, maxMembers, cycleDays, members: [], round: 1, status: 'filling',
               startAt: null, cycleStartAt: null, shift: 0, pool: 0, shortfall: 0, ledger: [], owner: uid, created: Date.now(), goal: GOALS.includes(goal) ? goal : null };
