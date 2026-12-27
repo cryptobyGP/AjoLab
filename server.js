@@ -165,6 +165,8 @@ const server = http.createServer(async (req, res) => {
       if ((mt = p.match(/^\/api\/circles\/(\w+)$/)) && m === 'GET') return send(res, 200, circle.status(mt[1], uid));
       if ((mt = p.match(/^\/api\/circles\/(\w+)\/autopay$/)) && m === 'POST') return send(res, 200, await circle.setAuto(mt[1], uid, (await json(req)).on));
       if ((mt = p.match(/^\/api\/circles\/(\w+)\/join$/)) && m === 'POST') { circle.joinCircle(mt[1], uid); return send(res, 200, circle.status(mt[1], uid)); }
+      if ((mt = p.match(/^\/api\/circles\/(\w+)\/cancel$/)) && m === 'POST') { await circle.cancelCircle(mt[1], uid); return send(res, 200, circle.status(mt[1], uid)); }
+      if ((mt = p.match(/^\/api\/circles\/(\w+)\/leave$/)) && m === 'POST') { circle.leaveCircle(mt[1], uid); return send(res, 200, { ok: true }); }
       if ((mt = p.match(/^\/api\/circles\/(\w+)\/settle$/)) && m === 'POST') { if (!circle.status(mt[1], uid).myId) throw new Error('Only members can settle'); await circle.settle(mt[1]); return send(res, 200, circle.status(mt[1], uid)); }
       if ((mt = p.match(/^\/api\/circles\/(\w+)\/deposit\/(\w+)$/)) && m === 'POST') { own(mt[1], mt[2]); await circle.payFromBalance(mt[1], mt[2], uid, 'deposit'); return send(res, 200, circle.status(mt[1], uid)); }
       if ((mt = p.match(/^\/api\/circles\/(\w+)\/pay\/(\w+)$/)) && m === 'POST') { own(mt[1], mt[2]); await circle.payFromBalance(mt[1], mt[2], uid); return send(res, 200, circle.status(mt[1], uid)); }

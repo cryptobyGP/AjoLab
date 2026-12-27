@@ -287,7 +287,7 @@ setInterval(()=>{ if(ME&&!document.hidden&&appEl.classList.contains("on")&&!$("#
 /* ---------- portfolio ---------- */
 const money=n=>fmt(n);
 function circleRow(c){
-  const tag=c.status==="filling"?"Filling up":c.status==="deposits"?"Deposits":c.status==="completed"?"Finished":"Round "+c.round+" of "+c.maxMembers;
+  const tag=c.status==="filling"?"Filling up":c.status==="deposits"?"Deposits":c.status==="completed"?"Finished":c.status==="cancelled"?"Cancelled":"Round "+c.round+" of "+c.maxMembers;
   return '<li class="li" data-circle="'+c.id+'" style="cursor:pointer"><span>'+esc(c.name)+'<small>'+(c.goal&&GOAL_LABEL[c.goal]?GOAL_LABEL[c.goal]+', ':'')+money(c.amount)+' '+CYC[c.cycleDays]+', '+c.members.length+'/'+c.maxMembers+' members</small></span><span class="tags"><span class="ctag '+(c.status==="active"?"next":"wait")+'">'+tag+'</span></span></li>';
 }
 
@@ -537,11 +537,12 @@ function renderCircle(){
   $("#cTitle").textContent=c?c.name:"Circle";
   $("#cKicker").textContent=c?"Circle"+(c.goal&&GOAL_LABEL[c.goal]?" · "+GOAL_LABEL[c.goal]:""):"Circle";
   { const bb=$("#cBars"); if(!c){ bb.innerHTML=""; } else { const N=c.maxMembers,cr=c.status==="active"?c.round:c.status==="completed"?N+1:0; bb.style.gridTemplateColumns="repeat("+N+",minmax(0,1fr))"; bb.innerHTML=Array.from({length:N},(_,i)=>'<i class="'+(i<cr-1?"done":i===cr-1?"now":"")+'"></i>').join(""); } }
-  $("#cStatus").textContent=!c?"Empty":c.status==="filling"?"Filling up":c.status==="deposits"?"Deposits":c.status==="completed"?"Finished":"Round "+c.round+" of "+c.maxMembers;
+  $("#cStatus").textContent=!c?"Empty":c.status==="filling"?"Filling up":c.status==="deposits"?"Deposits":c.status==="completed"?"Finished":c.status==="cancelled"?"Cancelled":"Round "+c.round+" of "+c.maxMembers;
   let l="Start or join a circle, then come back here to watch it.";
   if(c){ const left=c.maxMembers-c.members.length;
     if(c.status==="filling") l=left+" seat"+(left===1?"":"s")+" still open. The circle starts when every seat is taken, so nobody pays into an empty group.";
     else if(c.status==="deposits") l="All seats are taken. Everyone pays a "+money(c.amount)+" deposit to start. It comes back at the end.";
+    else if(c.status==="cancelled") l="This circle was cancelled. Every deposit went back to the members' balances.";
     else if(c.status==="completed") l="Everyone has been paid. Deposits went back to members who did not default. This circle is complete.";
     else if(c.canSettle) l="Someone has not paid. Anyone can run settlement now.";
     else l=(c.members[c.round-1].you?"It is your turn to receive ":esc(c.receiver)+" receives ")+money(c.receiverNet)+" this round, once everyone has paid."; }
@@ -555,7 +556,7 @@ function renderPanel(){
     let h='<div class="tiles"><div class="tile"><div class="k">'+(c.status==="active"?"Pot this round":"Pot per round")+'</div><div class="v">'+short(pot)+'</div></div><div class="tile"><div class="k">'+(c.status==="active"?"Paid":"Seats")+'</div><div class="v">'+(c.status==="active"?paidN+"/"+n:c.members.length+"/"+n)+'</div></div><div class="tile"><div class="k">Receives</div><div class="v">'+esc(c.status==="active"?c.receiver:"-")+'</div></div></div>';
     if(c.status==="filling") h+='<button class="pill block abtn" id="waBtn">Share on WhatsApp</button><button class="pill outline block abtn" id="shareBtn">Copy private invite link</button>'+(MOCK?'<button class="pill outline block abtn" id="fillBtn">Demo: fill the seats</button>':"");
     else if(c.status==="deposits"){ h+='<button class="pill block abtn" id="depBtn" '+(me.deposit?"disabled":"")+'>'+(me.deposit?"Your deposit is paid":"Pay "+money(c.amount)+" deposit")+'</button>'+(MOCK?'<button class="pill outline block abtn sm" id="othersBtn">Demo: others pay</button>':""); }
-    else if(c.status==="completed") h+='<button class="pill block abtn" data-page="create">Start a new circle</button>';
+    else if(c.status==="completed"||c.status==="cancelled") h+='<button class="pill block abtn" data-page="create">Start a new circle</button>';
     else {
       h+='<button class="pill block abtn" id="payBtn" '+(me.paid?"disabled":"")+'>'+(me.paid?"You have paid this round":"Pay "+money(c.amount))+'</button>';
       if(c.members.some(m=>!m.paid)) h+='<button class="pill block abtn" id="settleBtn" '+(c.canSettle?"":"disabled")+' style="background:var(--pillgreen);color:var(--mint)">'+(c.canSettle?"Run settlement (anyone can)":"Settlement opens after the grace period")+'</button>';
@@ -599,6 +600,7 @@ function bindPay(){
   if(B("othersBtn")) B("othersBtn").onclick=()=>act(()=>api("/api/dev/pay-others",{body:{id:c.id}}),"Others have paid");
   if(B("missBtn")) B("missBtn").onclick=()=>{ const t=c.members.find(m=>!m.you&&!m.paid&&m.slot!==c.round); act(()=>api("/api/dev/pay-others",{body:{id:c.id,except:t.slot}}),t.name+" has not paid"); };
   if(B("skipBtn")) B("skipBtn").onclick=()=>act(()=>api("/api/dev/skip-time",{body:{id:c.id}}),"Clock moved past the deadline and grace");
+  if(c.canCancel&&!$("#cancelBtn")){ const b=document.createElement("button"); b.className="pill outline block abtn sm"; b.id="cancelBtn"; b.textContent=c.status==="deposits"&&!c.members.find(m=>m.you&&c.isOwner)?"Cancel circle and refund deposits":"Cancel this circle"; b.onclick=()=>{ if(b.dataset.s!=="1"){ b.dataset.s="1"; b.textContent="Tap again to cancel. Paid deposits are refunded."; return; } act(()=>api("/api/circles/"+c.id+"/cancel",{body:{}}),"Circle cancelled. Deposits refunded."); }; const host=B("depBtn")||B("waBtn"); if(host&&host.parentNode) host.parentNode.appendChild(b); }
   if(B("settleBtn")) B("settleBtn").onclick=()=>act(()=>api("/api/circles/"+c.id+"/settle",{body:{}}),"Settlement ran. Default mark added.");
 }
 function wireDemo(){

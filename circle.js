@@ -9,6 +9,7 @@ const REBATE_PCT = 10;             // % of each fee set aside to be returned to 
 const POOL_SHARE = 25;               // % of each fee that goes into the circle's default pool (placeholder)
 const DAY = 86400000;
 const FUND_WINDOW = DAY;             // round 1: 24h for everyone to fund
+const DEPOSIT_WINDOW = 2 * DAY;    // everyone has 48h to pay the deposit, then the circle can be cancelled and refunded
 const GRACE = DAY;                   // 24h grace after a later round's deadline
 
 const log = (c, text) => c.ledger.push({ at: Date.now(), text });
@@ -394,7 +395,7 @@ function joinCircle(cid, uid) {
   c.members.push({ id: id(3), uid, name: u.name, slot: c.members.length + 1,
                    paid: false, covered: false, defaulted: false, deposit: 0, hb: 0, hbTotal: 0, released: 0 });
   log(c, `${u.name} joined (seat ${c.members.length})`);
-  if (c.members.length === c.maxMembers) { c.status = 'deposits'; log(c, `All seats taken. Everyone pays a ${ngn(c.amount)} deposit to start.`); }
+  if (c.members.length === c.maxMembers) { c.status = 'deposits'; c.depositsAt = now(c); log(c, `All seats taken. Everyone pays a ${ngn(c.amount)} deposit to start. They have 48 hours.`); }
   save(); return c;
 }
 
@@ -473,7 +474,8 @@ function remind(c) {
   if (sent || changed) save();
   return sent;
 }
-async function autoTick() { reconcileWalletOut().catch(e => console.error('wallet transfers', e.message)); for (const cid of Object.keys(db.circles)) { try { await autoPay(cid); remind(get(cid)); } catch (e) { console.error('auto tick', e.message); } } proof.anchorPending().catch(() => {}); }
+async function autoTick() { for (const c of Object.values(db.circles)) { if (c.status === 'deposits' && now(c) > depositDeadline(c)) await cancelCircle(c.id, 'system').catch(e => console.error('auto cancel', e.message)); }
+  reconcileWalletOut().catch(e => console.error('wallet transfers', e.message)); for (const cid of Object.keys(db.circles)) { try { await autoPay(cid); remind(get(cid)); } catch (e) { console.error('auto tick', e.message); } } proof.anchorPending().catch(() => {}); }
 async function setAuto(cid, uid, on) {
   const c = get(cid), m = c.members.find(x => x.uid === uid); if (!m) throw new Error('You are not in this circle');
   m.auto = !!on; m.autoWarn = null; save(); if (m.auto) await autoPay(cid);
@@ -504,6 +506,9 @@ async function markPaid(reference) {
   if (ref.done) return { duplicate: true };
   if (ref.fundCheckout) { ref.done = true; fund(ref.uid, ref.amount, 'fund-' + reference); save(); return { ok: true, funded: true }; }
   const c = get(ref.cid); const m = c.members.find(x => x.id === ref.memberId);
+  if (ref.kind === 'deposit' && c.status === 'cancelled') {      // paid after the circle was cancelled: it goes to the balance
+    ref.done = true; fund(m.uid, c.amount, 'late-' + reference); save(); return { ok: true, funded: true };
+  }
   if (ref.kind === 'deposit') {
     ref.done = true; m.deposit = c.amount;
     const n = c.members.filter(x => x.deposit).length;
@@ -536,10 +541,12 @@ async function send(c, kind, to, amount, note, fee = 0) {
 
 async function runPayout(c) {
   const N = c.members.length, to = c.members[c.round - 1];
-  const pot = c.amount * N, fee = Math.floor(pot * FEE_BPS / 10000);
+  const pot = c.amount * N, short = Math.min(pot, c.shortfall || 0);
+  const collected = pot - short;                      // only money that was really collected is charged a fee or held back
+  const fee = Math.floor(collected * FEE_BPS / 10000);
   const t = tier(to.uid), owedLater = c.amount * (N - c.round);
-  const hb = Math.floor(owedLater * t.pct / 100), short = c.shortfall || 0;
-  const net = pot - fee - hb - short;
+  const hb = Math.max(0, Math.min(Math.floor(owedLater * t.pct / 100), collected - fee));
+  const net = collected - fee - hb;
   const share = Math.floor(fee * POOL_SHARE / 100), reb = Math.floor(fee * REBATE_PCT / 100); c.pool += share; c.rebate = (c.rebate || 0) + reb; feeBook().kept += fee - share - reb; to.hb += hb; to.hbTotal = hb;
   log(c, `Round ${c.round} complete. Pot ${ngn(pot)}, fee ${ngn(fee)}${hb ? `, holdback ${ngn(hb)} (${t.pct}%)` : ''}${short ? `, uncovered shortfall ${ngn(short)}` : ''}.`);
   proof.record(c, 'payout', { round: c.round, seat: proof.refOf(c, to), pot, fee, holdback: hb, shortfall: short, net });
@@ -570,6 +577,28 @@ async function runPayout(c) {
   c.round++; c.cycleStartAt = now(c); c.shortfall = 0;
   c.members.forEach(m => { m.paid = false; m.covered = false; });
   log(c, `Round ${c.round} begins. Countdown restarts: ${c.cycleDays} days.`);
+}
+
+/* ---------- cancel and leave (only before round 1 starts, so every deposit can go straight back) ---------- */
+const depositDeadline = c => c.status === 'deposits' ? (c.depositsAt || (c.depositsAt = now(c))) + DEPOSIT_WINDOW : null;
+const canCancel = (c, uid) => (c.status === 'filling' || c.status === 'deposits') && ((c.owner === uid && c.members.some(m => m.uid === uid)) ||
+  (c.status === 'deposits' && now(c) > depositDeadline(c) && (uid === 'system' || c.members.some(m => m.uid === uid))));
+async function cancelCircle(cid, uid) {
+  const c = get(cid);
+  if (!canCancel(c, uid)) throw new Error(c.status === 'active' ? 'A circle that has started cannot be cancelled' : 'You cannot cancel this circle yet');
+  const refunds = c.members.filter(m => m.deposit > 0).map(m => ({ m, d: m.deposit }));
+  c.status = 'cancelled';
+  for (const { m, d } of refunds) { m.deposit = 0; await send(c, 'dep', m, d, 'Deposit refunded'); }
+  log(c, `Circle cancelled. ${refunds.length ? 'Every deposit was refunded to the members balance.' : 'No deposits had been paid.'}`);
+  proof.record(c, 'cancelled', { members: c.members.length, refunded: refunds.reduce((a, x) => a + x.d, 0) });
+  save(); return c;
+}
+function leaveCircle(cid, uid) {
+  const c = get(cid); if (c.status !== 'filling') throw new Error('You can only leave while the circle is still filling');
+  if (c.owner === uid) throw new Error('The creator cannot leave. Cancel the circle instead');
+  const i = c.members.findIndex(m => m.uid === uid); if (i < 0) throw new Error('You are not in this circle');
+  const [gone] = c.members.splice(i, 1); c.members.forEach((m, k) => (m.slot = k + 1));
+  log(c, `${gone.name} left the circle`); save(); return c;
 }
 
 // Anyone can run this once the deadline and grace have passed.
@@ -607,8 +636,8 @@ function status(cid, uid) {
   const { shift, owner, chain, ...rest } = c;
   return { ...rest, proof: proof.summary(c), isOwner: owner === uid, myId: (c.members.find(m => m.uid === uid) || {}).id || null, pot, fee, pool: c.pool,
     members: c.members.map(m => ({ id: m.id, name: m.name, slot: m.slot, paid: m.paid, deposit: m.deposit, auto: !!m.auto, hb: m.hb, defaulted: m.defaulted, tierPct: tier(m.uid).pct, tierLabel: tier(m.uid).label, ajoLevel: scoreOf(getUser(m.uid)).level, you: m.uid === uid })),
-    deadline: active ? deadline(c) : null, graceEnd: active ? graceEnd(c) : null, now: now(c), canSettle: canSettle(c),
-    receiver: to ? to.name : null, receiverHoldback: hb, receiverPct: pct, receiverNet: active ? pot - fee - hb - c.shortfall : null };
+    canCancel: canCancel(c, uid), depositDeadline: depositDeadline(c), deadline: active ? deadline(c) : null, graceEnd: active ? graceEnd(c) : null, now: now(c), canSettle: canSettle(c),
+    receiver: to ? to.name : null, receiverHoldback: hb, receiverPct: pct, receiverNet: active ? (() => { const col = Math.max(0, pot - c.shortfall), f = Math.floor(col * FEE_BPS / 10000); return col - f - Math.max(0, Math.min(hb, col - f)); })() : null };
 }
 
 // Demo helpers (mock mode only): fill empty seats with sample members, and let them pay.
@@ -668,4 +697,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { announce, announceStatus, announceTargets, claimTag, tagLookup, sendToTag, sendFee, SEND, burnBalances, wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, skipTime, status, mine, preview };
+module.exports = { announce, announceStatus, announceTargets, claimTag, tagLookup, sendToTag, sendFee, SEND, burnBalances, wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, cancelCircle, leaveCircle, skipTime, status, mine, preview };
