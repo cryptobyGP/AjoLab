@@ -56,7 +56,7 @@ function burnBalances(confirm) {
   db.meta = db.meta || {}; db.meta.burned = { at: Date.now(), users, total }; save(); return { users, total };
 }
 /* ---------- tags (@name) and sending to a tag. Moves naira between balances, no limit, small fee to the owner. ---------- */
-const SEND = { bps: 25, min: 10, max: 100, minAmt: 10 };
+const SEND = { bps: 25, min: 10, max: 100, minAmt: 10, otpAbove: 5000 };   // sends above this need an email code
 const RESERVED = ['admin', 'ajolabs', 'ajolab', 'support', 'help', 'official', 'team', 'staff', 'moderator', 'paga', 'privy', 'solana', 'root', 'system'];
 const cleanTag = t => String(t || '').trim().replace(/^@/, '').toLowerCase();
 const sendFee = amount => Math.min(SEND.max, Math.max(SEND.min, Math.round(amount * SEND.bps / 10000)));
@@ -77,7 +77,7 @@ function tagLookup(uid, tag) {
 }
 function sendToTag(fromUid, tag, amount, key) {
   const from = getUser(fromUid); amount = Math.floor(Number(amount));
-  const ref = 'snd-' + String(key || id(6)).replace(/[^\w-]/g, '').slice(0, 40);
+  const ref = 'snd-' + fromUid + '-' + String(key || id(6)).replace(/[^\w-]/g, '').slice(0, 40);
   if (db.refs[ref]) return { me: pub(from), duplicate: true };                 // same tap sent twice: only the first one counts
   const t = tagLookup(fromUid, tag), to = byTag(t.tag);
   if (!(amount >= SEND.minAmt)) throw new Error('Minimum is ' + ngn(SEND.minAmt));

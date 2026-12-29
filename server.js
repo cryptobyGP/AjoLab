@@ -27,7 +27,11 @@ const server = http.createServer(async (req, res) => {
       const raw = await readBody(req);
       if (!paga.verifyWebhook(raw, req.headers)) return send(res, 401, { error: 'bad signature' });
       const body = JSON.parse(raw || '{}');
-      const reference = body.referenceNumber || body.externalReferenceNumber || body.reference;   // TODO: confirm Paga's field name
+      const reference = body.externalReferenceNumber || body.referenceNumber || body.reference;   // externalReferenceNumber is the one Paga signs
+      // only a payment that really completed may credit anything: a failed, cancelled, expired or part-paid checkout is ignored
+      const st = String(body.state || '');
+      if ((body.statusCode != null && Number(body.statusCode) !== 0) || /FAIL|CANCEL|EXPIR|PEND|PARTIAL|REJECT|DECLIN/i.test(st) || (body.outstandingBalance != null && Number(body.outstandingBalance) > 0))
+        return send(res, 200, { ignored: true });
       return send(res, 200, await circle.markPaid(reference));
     }
 
@@ -61,6 +65,9 @@ const server = http.createServer(async (req, res) => {
     if (m === 'POST' && p === '/webhooks/paga-payout') {                 // Paga reports the result of a bank transfer
       const b = await json(req);
       if (!paga.verifyPayoutCallback(b, req.headers)) return send(res, 401, { error: 'bad signature' });
+      // a failed transfer gives the money back, so only believe a response code that the signature really covers
+      const signed = String(req.headers['x-paga-hash-parameters'] || '').split(/[,\s]+/);
+      if (!signed.includes('responseCode') && !signed.includes('status')) { console.error('Paga payout callback: result not covered by the signature, left for a manual check', b.referenceNumber); return send(res, 200, { status: 'SUCCESS' }); }
       circle.payoutResult(b.referenceNumber, b.responseCode);
       return send(res, 200, { status: 'SUCCESS' });
     }
@@ -131,7 +138,7 @@ const server = http.createServer(async (req, res) => {
       if (m === 'GET' && p === '/api/emb/balance') { const u = circle.getUser(uid); if (!u.emb) return send(res, 200, { sol: 0, usdc: 0 }); const b = await sol.balances(u.emb.address); return send(res, 200, { sol: b.sol, usdc: b.usdc }); }
       if (m === 'POST' && p === '/api/tag') return send(res, 200, circle.claimTag(uid, (await json(req)).tag));
       if (m === 'GET' && p === '/api/tag/lookup') return send(res, 200, circle.tagLookup(uid, url.searchParams.get('q')));
-      if (m === 'POST' && p === '/api/send') { const b = await json(req); return send(res, 200, circle.sendToTag(uid, b.tag, b.amount, b.key)); }
+      if (m === 'POST' && p === '/api/send') { const b = await json(req); if (Number(b.amount) > circle.SEND.otpAbove) otp.verify(uid, 'send', b.otp); return send(res, 200, circle.sendToTag(uid, b.tag, b.amount, b.key)); }
       if (m === 'GET' && p === '/api/wallet/balances') { const u = circle.getUser(uid); if (!u.sol) throw new Error('Connect a wallet first'); return send(res, 200, await sol.balances(u.sol.address)); }
       if (m === 'POST' && p === '/api/wallet/fund') {
         const u = circle.getUser(uid); if (!u.sol) throw new Error('Connect a wallet first');
@@ -145,7 +152,7 @@ const server = http.createServer(async (req, res) => {
       if (m === 'POST' && p === '/api/account') return send(res, 200, await circle.account(uid));
       if ((paga.MODE === 'mock' || process.env.TEST_TOPUP === '1') && m === 'POST' && p === '/api/dev/simulate-fund') return send(res, 200, circle.fund(uid, (await json(req)).amount));
       if (m === 'POST' && p === '/api/otp/send') {
-        const purpose = (await json(req)).purpose === 'mandate' ? 'mandate' : 'withdraw', u = circle.getUser(uid), code = otp.create(uid, purpose);
+        const pp = (await json(req)).purpose, purpose = pp === 'mandate' ? 'mandate' : pp === 'send' ? 'send' : 'withdraw', u = circle.getUser(uid), code = otp.create(uid, purpose);
         const sent = await notify.otp(u, code, purpose);
         if (!sent && paga.MODE !== 'mock') throw new Error('Could not send the code to your email. Try again.');
         return send(res, 200, { sent, testCode: sent ? undefined : code, email: u.email && !u.email.startsWith('demo:') ? u.email : '' });   // in test mode with no email service, the code is shown on screen
