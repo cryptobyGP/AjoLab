@@ -127,7 +127,7 @@ const pub = u => ({ uid: u.uid, aid: u.aid || (ensureAids(), u.aid), email: u.em
 
 // Paga reports the final result of a bank transfer. If it failed, the money goes back to the user's balance.
 function payoutResult(reference, code) {
-  const r = db.refs[reference]; if (!r || !r.withdraw || r.refunded || Number(code) === 0) return;
+  const r = db.refs[reference]; if (!r || !r.withdraw || r.refunded || code == null || code === '' || !Number.isFinite(Number(code)) || Number(code) === 0) return;   // no clear failure code: never refund
   r.refunded = true; const u = getUser(r.uid); u.wallet += r.amount;
   if (r.fee) feeBook().kept -= r.fee; if (r.free) delete u.wdFree;                 // a failed transfer gives back the fee and the free one
   receipt(r.uid, { title: 'Transfer failed', summary: `Your ${ngn(r.amount)} transfer to the bank did not go through. The money is back in your balance.`, amount: r.amount, reference, status: 'Failed' }); save();
@@ -210,7 +210,7 @@ async function _withdraw(uid, amount) {
     const r = await paga.payout({ reference, amount: net, bankCode: u.bank.code, accountNumber: u.bank.account, name: u.name || u.email, phone: u.phone, email: u.email });
     if (fee) { feeBook().kept += fee; db.refs[reference].fee = fee; } else { u.wdFree = monthKey(); db.refs[reference].free = true; }
     receipt(uid, { title: 'Transfer to bank', summary: `${ngn(net)} sent to account ending ${u.bank.account.slice(-4)} through Paga.` + (fee ? ` A transfer fee of ${ngn(fee)} was taken from the ${ngn(amount)}.` : ' This one was free: your first transfer of the month.'), amount, reference, kind: 'withdraw', status: r.status === 'SUCCESS' ? 'Successful' : r.status });
-  } catch (e) { u.wallet += amount; db.refs[reference].refunded = true; save(); throw new Error('Transfer failed, your money is still in your balance. ' + e.message); }
+  } catch (e) { if (!db.refs[reference].refunded) { u.wallet += amount; db.refs[reference].refunded = true; save(); } throw new Error('Transfer failed, your money is still in your balance. ' + e.message); }
   save(); return pub(u);
 }
 

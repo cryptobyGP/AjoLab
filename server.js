@@ -6,9 +6,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 const ASSET_V = (() => { try { const d = path.join(__dirname, 'public'); return Math.max(...fs.readdirSync(d).map(f => fs.statSync(path.join(d, f)).mtimeMs)).toString(36); } catch (e) { return Date.now().toString(36); } })();
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-cache' }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
-const readBody = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e6) req.destroy(); }); req.on('end', () => r(b)); });
+const readBody = req => new Promise((r, j) => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e6) { j(new Error('Request too large')); req.destroy(); } }); req.on('end', () => r(b)); req.on('error', j); req.on('close', () => j(new Error('Connection closed'))); });
 const json = async req => JSON.parse((await readBody(req)) || '{}');
-const readBig = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 400e3) req.destroy(); }); req.on('end', () => r(b)); });
+const readBig = req => new Promise((r, j) => { let b = ''; req.on('data', d => { b += d; if (b.length > 400e3) { j(new Error('Request too large')); req.destroy(); } }); req.on('end', () => r(b)); req.on('error', j); req.on('close', () => j(new Error('Connection closed'))); });
 
 async function who(req) {
   const h = req.headers.authorization || '';
@@ -57,7 +57,7 @@ const server = http.createServer(async (req, res) => {
       const u = circle.userByAccount(String(b.accountNumber));
       if (u && Number(b.statusCode) === 0) {
         const amount = Number(String(b.amount).replace(/[^0-9.]/g, ''));   // Paga writes "5,000.00"
-        try { circle.fund(u.uid, amount, 'fund-' + (b.transactionReference || b.fundingPaymentReference)); console.error('Paga account funded', u.uid, amount); }
+        try { circle.fund(u.uid, amount, 'fund-' + (b.transactionReference || b.fundingPaymentReference || b.hash)); console.error('Paga account funded', u.uid, amount); }
         catch (e) { console.error('Paga account fund failed', e.message); }
       } else console.error('Paga account callback: no user for', b.accountNumber);
       return send(res, 200, { status: 'SUCCESS' });
@@ -169,7 +169,7 @@ const server = http.createServer(async (req, res) => {
       if (paga.MODE === 'mock' && m === 'POST' && p === '/api/dev/pay-others') { const { id, except } = await json(req); await circle.devPayOthers(id, uid, except); return send(res, 200, circle.status(id, uid)); }
 
       const own = (cid, memberId) => { const s = circle.status(cid, uid); if (s.myId !== memberId) throw new Error('That is not your seat'); };
-      if ((mt = p.match(/^\/api\/circles\/(\w+)$/)) && m === 'GET') return send(res, 200, circle.status(mt[1], uid));
+      if ((mt = p.match(/^\/api\/circles\/(\w+)$/)) && m === 'GET') { const st = circle.status(mt[1], uid); if (!st.myId) return send(res, 403, { error: 'Only members can see this circle. Use the invite link to join.' }); return send(res, 200, st); }
       if ((mt = p.match(/^\/api\/circles\/(\w+)\/autopay$/)) && m === 'POST') return send(res, 200, await circle.setAuto(mt[1], uid, (await json(req)).on));
       if ((mt = p.match(/^\/api\/circles\/(\w+)\/join$/)) && m === 'POST') { circle.joinCircle(mt[1], uid); return send(res, 200, circle.status(mt[1], uid)); }
       if ((mt = p.match(/^\/api\/circles\/(\w+)\/cancel$/)) && m === 'POST') { await circle.cancelCircle(mt[1], uid); return send(res, 200, circle.status(mt[1], uid)); }
