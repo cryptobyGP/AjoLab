@@ -9,6 +9,21 @@ const DEMO = process.env.DEMO_LOGIN ? process.env.DEMO_LOGIN === '1' : !APP_ID;
 const b64 = s => Buffer.from(s, 'base64url');
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
+const SECRET = process.env.PRIVY_APP_SECRET || '';
+const emailCache = new Map();   // uid -> { email, at }
+// With the app secret set, the email comes from Privy's own record of the person, never from the browser.
+async function privyEmail(uid) {
+  const hit = emailCache.get(uid); if (hit && Date.now() - hit.at < 3600e3) return hit.email;
+  try {
+    const r = await fetch('https://auth.privy.io/api/v1/users/' + encodeURIComponent(uid), { headers: { 'privy-app-id': APP_ID, authorization: 'Basic ' + Buffer.from(APP_ID + ':' + SECRET).toString('base64') }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw new Error('status ' + r.status);
+    const accts = (await r.json()).linked_accounts || [];
+    const a = accts.find(x => x.type === 'email' && x.address) || accts.find(x => x.type === 'google_oauth' && x.email);
+    const email = a ? String(a.address || a.email).trim().toLowerCase() : '';
+    const ok = EMAIL.test(email) ? email : ''; emailCache.set(uid, { email: ok, at: Date.now() }); return ok;
+  } catch (e) { console.error('Privy email lookup failed:', e.message); return ''; }
+}
+
 let jwks = null, jwksAt = 0;
 async function publicKeys() {
   if (KEY) return [crypto.createPublicKey(KEY)];
@@ -35,6 +50,7 @@ async function verify(token, headerEmail) {
   if (!ok) throw new Error('Sign-in could not be verified');
   const c = JSON.parse(b64(p));
   if (c.iss !== 'privy.io' || c.aud !== APP_ID || c.exp * 1000 < Date.now()) throw new Error('Sign-in expired. Please sign in again');
+  if (SECRET) return { uid: c.sub, email: await privyEmail(c.sub) };   // verified email only; the browser header is ignored
   const email = (headerEmail || '').trim().toLowerCase();
   return { uid: c.sub, email: EMAIL.test(email) ? email : '' };
 }
