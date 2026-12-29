@@ -8,7 +8,7 @@ const toLamports = naira => Math.floor(naira / (SOL_USD * NGN_PER_USD) * 1e9);
 
 function wallet() {
   const env = (process.env.SOL_PAYOUT_KEY || '').trim(); let seed;
-  if (env) { seed = /^[0-9a-f]{64}$/i.test(env) ? Buffer.from(env, 'hex') : proof.b58d(env).subarray(0, 32); if (seed.length !== 32) throw new Error('SOL_PAYOUT_KEY is not a valid key'); }
+  if (env) { seed = /^[0-9a-f]{64}$/i.test(env) ? Buffer.from(env, 'hex') : proof.b58d(env).subarray(0, 32); if (seed.length !== 32) throw new Error('SOL_PAYOUT_KEY is not a valid key'); if (db.meta && db.meta.payoutSeed) { delete db.meta.payoutSeed; save(); } }   // the key now lives in Render, so the copy in the data store is wiped
   else { db.meta = db.meta || {}; if (!db.meta.payoutSeed) { db.meta.payoutSeed = crypto.randomBytes(32).toString('hex'); save(); } seed = Buffer.from(db.meta.payoutSeed, 'hex'); }
   return proof.keypair(seed);
 }

@@ -36,7 +36,7 @@ function keypair(seed) {
 function recorder() {
   const env = (process.env.SOL_RECORDER_KEY || '').trim();
   let seed;
-  if (env) { seed = /^[0-9a-f]{64}$/i.test(env) ? Buffer.from(env, 'hex') : b58d(env).subarray(0, 32); if (seed.length !== 32) throw new Error('SOL_RECORDER_KEY is not a valid key'); }
+  if (env) { seed = /^[0-9a-f]{64}$/i.test(env) ? Buffer.from(env, 'hex') : b58d(env).subarray(0, 32); if (seed.length !== 32) throw new Error('SOL_RECORDER_KEY is not a valid key'); if (db.meta && db.meta.recorderSeed) { delete db.meta.recorderSeed; save(); } }   // the key now lives in Render, so the copy in the data store is wiped
   else { db.meta = db.meta || {}; if (!db.meta.recorderSeed) { db.meta.recorderSeed = crypto.randomBytes(32).toString('hex'); save(); } seed = Buffer.from(db.meta.recorderSeed, 'hex'); }
   return keypair(seed);
 }
