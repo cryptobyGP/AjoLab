@@ -5,7 +5,7 @@ USDC rotating savings circle (Anchor 0.31.1), built from `DESIGN.md`.
 **Not deployable yet. Unaudited. No real money.**
 
 ## Status
-- **Latest change (26 Dec 2026): `top_up` now takes `max_amount`. It was edited without a compiler, so run `cargo test` before anything else.**
+- **Latest changes (26 and 30 Dec 2026): `top_up` takes `max_amount`, and `Wait` is blocked when the creator is late (`CreatorIsLate`). Both were edited without a compiler, so run `cargo test` before anything else.**
 - `cargo test`: 21 contract tests pass, on both the devnet and `mainnet` builds. They run the program as native Rust in `solana-program-test`.
 - **`anchor build` has not been run.** The program has never been compiled to SBF or deployed, so compute
   and stack limits are unverified. Downloading the Solana tools was blocked in the session that wrote this.
