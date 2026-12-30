@@ -672,3 +672,12 @@ async fn removed_before_their_turn_gets_unused_deposit_back_at_once() {
     for i in 0..6 { assert_eq!(t.bal(i).await, START, "member {i}"); }
     assert_eq!(t.vault_bal().await, 0);
 }
+
+#[tokio::test]
+async fn late_creator_cannot_extend_the_round() {
+    let mut t = T::new(3, rules(3)).await;
+    t.join_all().await;
+    t.pay(1).await.unwrap(); // the creator (seat 0) and seat 2 both miss the round
+    t.go_late().await;
+    fails(t.resolve(None, 2, Decision::Wait).await, E::CreatorIsLate);
+}

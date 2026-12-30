@@ -186,6 +186,11 @@ pub mod ajo_circles {
         match decision {
             Decision::Wait => {
                 require!(!c.extended, AjoError::AlreadyExtended);
+                // A creator who is late themselves cannot stretch the round for everyone, themselves included.
+                let creator_late = c.seat_of(&c.creator).is_some_and(|s| {
+                    !c.members[s].removed && c.due & bit(s) != 0 && c.paid & bit(s) == 0
+                });
+                require!(!creator_late, AjoError::CreatorIsLate);
                 c.extended = true;
                 c.round_end = add(now, c.rules.wait_secs)?;
             }
@@ -702,6 +707,8 @@ pub enum AjoError {
     DefaultOnly,
     #[msg("This round was already extended once")]
     AlreadyExtended,
+    #[msg("The creator is late too, so they cannot extend the round")]
+    CreatorIsLate,
     #[msg("That choice is not allowed for this member's miss count")]
     DecisionNotAllowed,
     #[msg("Some members still have to pay")]
