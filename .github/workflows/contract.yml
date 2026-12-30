@@ -1,0 +1,23 @@
+name: contract tests
+on:
+  push:
+    paths: ['ajo-circles/**', '.github/workflows/contract.yml']
+  workflow_dispatch:
+jobs:
+  cargo-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ajo-circles/target
+          key: cargo-${{ hashFiles('ajo-circles/Cargo.lock') }}
+      - name: cargo test
+        working-directory: ajo-circles
+        run: cargo test 2>&1 | tail -80
