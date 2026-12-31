@@ -100,10 +100,13 @@ async function confirmSent() {
   });
   save();
 }
+let retriedAfterBoot = false;
 async function anchorPending() {
   if (running || off()) return; running = true;
   try {
     const kp = recorder(); let funded = false;
+    // Records that ran out of tries (for example while the recorder wallet was empty) get a fresh start after every restart.
+    if (!retriedAfterBoot) { retriedAfterBoot = true; for (const c of Object.values(db.circles)) for (const e of c.chain || []) if (!e.sig && !e.ok && (e.tries || 0) >= MAX_TRIES) { e.tries = 0; e.err = undefined; } save(); }
     for (const c of Object.values(db.circles)) {
       for (const e of c.chain || []) {
         if (e.sig || (e.tries || 0) >= MAX_TRIES) continue;
