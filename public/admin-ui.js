@@ -168,7 +168,8 @@
     }
     $t("tpAdd").onclick=()=>{ if(rows.length<50){ rows.push({to:"",amount:""}); reset(); draw(); } };
     $t("brGo").onclick=async()=>{ try{ const d=await api("/api/admin/burn",{body:{confirm:$t("brWord").value.trim()}}); msg("Done. "+d.users+" balances reset, ₦"+Number(d.total).toLocaleString("en-NG")+" burned."); $t("brWord").value=""; }catch(e){ msg(e.message,1); } };
-    const emBody=()=>({subject:$t("emSub").value,body:$t("emBody").value,key:"ny2027"});
+    const emKey=(t)=>{ let h=5381; for(let i=0;i<t.length;i++) h=((h*33)^t.charCodeAt(i))>>>0; return "em-"+h.toString(36); };
+    const emBody=()=>{ const subject=$t("emSub").value, body=$t("emBody").value; return {subject,body,key:emKey(subject+"\n"+body)}; };   // a new subject or text is a new email; the same text never goes twice
     $t("emTest").onclick=async()=>{ try{ const d=await api("/api/admin/announce",{body:{...emBody(),test:true}}); msg("Test sent to "+d.to+". Check your inbox."); }catch(e){ msg(e.message,1); } };
     $t("emGo").onclick=async()=>{ try{ const d=await api("/api/admin/announce",{body:{...emBody(),confirm:$t("emWord").value.trim()}}); if(!d.started){ msg("Everyone already got this one."); return; } msg("Sending to "+d.total+" people..."); $t("emWord").value="";
       const t=setInterval(async()=>{ try{ const s=await api("/api/admin/announce/status"); msg("Sent "+s.sent+" of "+s.total+(s.failed?", failed "+s.failed:"")+(s.done?". Done.":"...")); if(s.done) clearInterval(t); }catch(e){ clearInterval(t); } },3000); }catch(e){ msg(e.message,1); } };
