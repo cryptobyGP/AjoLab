@@ -3,7 +3,7 @@ const assert=require('assert');
 const real=global.fetch; let reply;
 global.fetch=async(u,o)=>({ok:true,json:async()=>({result:reply})});
 const sol=require('./sol.js');
-const USDC='4zMMC9srt5Ri5X14GAgXhaHii3GfPPjkWQEwFYk7M2zz', T='TrEaSuRyAddr1111111111111111111111111111111', ME='UserWallet';
+const USDC='4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU', T='TrEaSuRyAddr1111111111111111111111111111111', ME='UserWallet';
 const base=(extra)=>({transaction:{message:{accountKeys:[{pubkey:ME,signer:true}],instructions:[]}},meta:{err:null,preTokenBalances:[],postTokenBalances:[]},...extra});
 (async()=>{
  reply=null; assert.deepEqual(await sol.verifyPayment('s',ME),{pending:true});

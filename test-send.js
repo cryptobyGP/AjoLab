@@ -36,7 +36,7 @@ const WALLET = proof.b58e(crypto.randomBytes(32));
   const nk = m2[3], keys = []; for (let i = 0; i < nk; i++) keys.push(proof.b58e(m2.subarray(4 + 32 * i, 36 + 32 * i)));
   assert.equal(keys[0], me); assert.ok(keys.includes(SRC) && keys.includes(WALLET) && keys.includes('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL') && keys.includes('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'));
   assert.equal(m2[4 + 32 * nk + 32], 2);                                                 // two instructions: create account, transfer
-  const dAta = proof.b58e(sw.ataOf(proof.b58d(WALLET), proof.b58d('4zMMC9srt5Ri5X14GAgXhaHii3GfPPjkWQEwFYk7M2zz'))); assert.ok(keys.includes(dAta), 'new token account is the derived one');
+  const dAta = proof.b58e(sw.ataOf(proof.b58d(WALLET), proof.b58d('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'))); assert.ok(keys.includes(dAta), 'new token account is the derived one');
   // a wallet that already has a USDC account: no create step, one instruction
   const EXIST = proof.b58e(crypto.randomBytes(32)); tokenAccts[WALLET] = [{ address: EXIST, units: 1 }];
   await circle.withdrawToWallet('u1', 3000, 'USDC'); m2 = sent.subarray(65); assert.equal(m2[4 + 32 * m2[3] + 32], 1); assert.ok(proof.b58e(m2.subarray(4, 36)) === me);

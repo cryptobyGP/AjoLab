@@ -3,7 +3,7 @@ const RPC = process.env.SOL_RPC || 'https://api.devnet.solana.com';
 const TREASURY = (process.env.SOL_TREASURY || '').trim();                  // devnet address that receives wallet payments
 const SOL_USD = Number(process.env.SOL_USD || 150);                         // fixed demo price, devnet SOL has no real value
 const NGN_PER_USD = Number(process.env.NGN_PER_USD || 1500);                // fixed demo rate
-const USDC_MINT = process.env.USDC_MINT || '4zMMC9srt5Ri5X14GAgXhaHii3GfPPjkWQEwFYk7M2zz';   // Circle's devnet USDC
+const USDC_MINT = process.env.USDC_MINT || '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';   // Circle's devnet USDC
 
 async function rpc(method, params) {
   const r = await fetch(RPC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
