@@ -266,6 +266,7 @@
     <button data-page="create">Create a circle</button>
     <button data-page="join">Join a circle</button>
     <button data-page="updates">Updates</button>
+    <button data-page="settings">Settings</button>
     <button id="backSite">Back to site</button>
     <button id="signOut">Sign out</button>
   </nav>
@@ -280,11 +281,7 @@
           <div class="bignum" id="pfBal">₦0</div>
           <p class="pmuted" id="pfNote">Fund it from your Paga account number. Payouts land here too.</p>
           <button class="pill block" id="pfFund"><svg aria-hidden="true"><use href="#plus"/></svg><span>Fund balance</span></button>
-          <button class="pill outline block abtn" id="pfMandate" style="margin-bottom:8px"><span id="pfMandateTxt">Connect bank (direct debit)</span></button>
-          <div class="card" id="pfTag" style="margin-bottom:8px"></div>
-          <div class="card" id="pfEmb" style="margin-bottom:8px"></div>
-          <button class="pill outline block abtn" id="pfWallet" style="margin-bottom:8px"><span id="pfWalletTxt">Connect Solana wallet</span></button>
-          <div class="card" id="pfUsd" style="display:none;margin:0 0 10px"><div class="row"><span>Wallet (USD) · devnet</span><b id="pfUsdTot">$0.00</b></div><div class="row" style="margin-top:8px;font-size:13px"><span class="muted" id="pfUsdDet"></span><button class="pill sm abtn" id="pfUsdRef" style="background:transparent;border:1px solid var(--line);color:inherit">Refresh</button></div></div>
+          <div class="card" id="pfUsd" style="display:none;margin:0 0 10px"><div class="row"><span>Wallet (USD) · devnet</span><b id="pfUsdTot">$0.00</b></div><div class="row" style="margin-top:8px;font-size:13px"><span class="muted" id="pfUsdDet"></span><button class="pill sm abtn" id="pfUsdOut" style="margin-right:6px">Send from wallet</button><button class="pill sm abtn" id="pfUsdRef" style="background:transparent;border:1px solid var(--line);color:inherit">Refresh</button></div></div>
           <button class="pill outline block abtn" id="pfWithdraw"><svg aria-hidden="true"><use href="#arrow"/></svg><span>Transfer to bank</span></button>
         </div></div>
         <div id="activeCard"></div>
@@ -321,10 +318,6 @@
         <div class="pcard">
           <div class="ph"><div><h4>Record</h4><p>Your history</p></div></div>
           <div class="pb"><ul style="padding:0"><li class="li"><span>Ajo Score<small id="recScoreNote">Builds as you pay on time</small></span><b id="recScore" style="font-weight:500">New</b></li><li class="li"><span>Circles finished</span><b id="recFin" style="font-weight:500">0</b></li><li class="li"><span>Defaults</span><b id="recDef" style="font-weight:500">0</b></li><li class="li"><span>Your holdback</span><b id="recHb" style="font-weight:500">10%</b></li></ul><p id="recNote" style="margin-top:10px">A record lowers your holdback: 10% for new members, 5% after one finished circle, 2% after three.</p></div>
-        </div>
-        <div class="pcard">
-          <div class="ph"><div><h4>Your account</h4><p>Details used for payments</p></div></div>
-          <div class="pb" id="acctBody"></div>
         </div>
       </div>
     </section>
@@ -380,6 +373,27 @@
         <div id="jCard" style="display:none"></div>
       </div></div>
     </section>
+    <section class="page" id="p-settings" aria-label="Settings">
+      <h2>Settings</h2>
+      <p class="alede">Your details, bank, wallet and tag.</p>
+      <div class="col1">
+        <div class="pcard"><div class="pbody">
+          <div class="ptitle">Bank and wallet</div>
+          <button class="pill outline block abtn" id="pfMandate" style="margin-bottom:8px"><span id="pfMandateTxt">Connect bank (direct debit)</span></button>
+          <div class="card" id="pfTag" style="margin-bottom:8px"></div>
+          <div class="card" id="pfEmb" style="margin-bottom:8px"></div>
+          <button class="pill outline block abtn" id="pfWallet" style="margin-bottom:8px"><span id="pfWalletTxt">Connect Solana wallet</span></button>
+          <button class="pill outline block abtn" id="pfExport" style="margin-bottom:8px">Export wallet key</button>
+        </div></div>
+      </div>
+      <div class="col2">
+        <div class="pcard">
+          <div class="ph"><div><h4>Your account</h4><p>Details used for payments</p></div></div>
+          <div class="pb" id="acctBody"></div>
+        </div>
+      </div>
+    </section>
+
     <section class="page" id="p-updates" aria-label="Updates">
       <h2>Updates</h2>
       <p class="alede" id="updLede">News from the AjoLabs team.</p>

@@ -112,7 +112,7 @@ async function reminder(user, r) {
 
 async function otp(user, code, purpose) {
   if (!ON || !user.email || user.email.startsWith('demo:')) return false;
-  const what = purpose === 'mandate' ? 'connect your bank' : 'send money to your bank';
+  const what = purpose === 'mandate' ? 'connect your bank' : purpose === 'export' ? 'export your wallet key' : 'send money to your bank';
   const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#111"><h2 style="margin:0 0 6px">Your AjoLabs code</h2><p style="color:#555">Use this code to ${what}. It expires in 10 minutes. If this was not you, ignore this email. If it landed in Spam, tap “Not spam” so future codes reach your inbox.</p><p style="font-size:34px;letter-spacing:8px;font-weight:bold;margin:18px 0">${esc(code)}</p><p style="color:#888;font-size:12px">AjoLabs runs on Paga’s sandbox with test money.</p></div>`;
   return sendMail({ from: FROM, to: [user.email], subject: `${code} is your AjoLabs code`, html, text: `Your AjoLabs code: ${code} (expires in 10 minutes)` }, 'otp email');
 }

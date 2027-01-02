@@ -40,7 +40,7 @@ async function startPrivy(appId){
       if(!p.ready||!p.authenticated||!p.user||!sw||!sw.ready) return;
       let w=(sw.wallets||[]).find(x=>x.walletClientType==="privy")||(sw.wallets||[])[0];
       if(!w&&!asked[p.user.id]&&sw.createWallet){ asked[p.user.id]=1; w=await sw.createWallet(); }
-      if(w) Auth.embW=w;
+      if(w) Auth.embW=w; Auth.exportFn=sw.exportWallet||null;
       if(w&&w.address&&w.address!==Auth.emb){ Auth.emb=w.address; window.dispatchEvent(new Event("ajoemb")); }
     }catch(e){ console.warn("wallet",e&&e.message); } })(); });
     return null;
@@ -238,7 +238,7 @@ setInterval(()=>{
 },4800);
 
 /* ---------- app shell ---------- */
-const PAGES=["portfolio","circle","create","join","updates"];
+const PAGES=["portfolio","circle","create","join","updates","settings"];
 let page="portfolio";
 const navSeg=seg($("#navSeg"),[{v:"portfolio",l:"Portfolio"},{v:"circle",l:"Circle"},{v:"create",l:"Create"},{v:"join",l:"Join"},{v:"updates",l:"Updates"}],()=>page,v=>showPage(v),"group");
 const appMenu=$("#appMenu"),appMenuBtn=$("#appMenuBtn");
@@ -249,7 +249,7 @@ function showPage(id){
   appMenu.querySelectorAll("[data-page]").forEach(b=>{if(b.dataset.page===id)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
   if(id==="updates") markFeedSeen();
   navSeg.render(); setAppMenu(false); feedDot();
-  if(id==="portfolio") renderPortfolio();
+  if(id==="portfolio"||id==="settings") renderPortfolio();
   if(id==="circle") renderCircle();
   if(id==="create") renderSum();
   if(id==="updates") loadFeed();
@@ -264,7 +264,7 @@ document.addEventListener("click",e=>{const o=e.target.closest("[data-open]");if
 appEl.addEventListener("click",e=>{const g=e.target.closest("[data-page]");if(g)showPage(g.dataset.page);});
 $("#closeApp").onclick=closeApp; $("#backSite").onclick=closeApp;
 $("#appLogo").onclick=e=>{e.preventDefault();closeApp();};
-$("#walletPill").onclick=()=>showPage("portfolio");
+$("#walletPill").onclick=()=>showPage("settings");
 $("#refreshBtn").onclick=()=>refresh(true);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){if($("#sheet").classList.contains("on"))closeSheet();else if(appEl.classList.contains("on")){if(appMenu.classList.contains("open"))setAppMenu(false);else closeApp();}else setMenu(false);}});
 
@@ -404,17 +404,17 @@ $("#pfWithdraw").onclick=()=>{
 async function wdSheet(dest){
   const W=dest==="wallet"; let tok="SOL"; if(W&&!window.SOLCFG){ try{ window.SOLCFG=await api("/api/wallet/config"); }catch(e){} }
   if(!W&&!ME.bank) return bankSheet(()=>wdSheet("bank"));
-  const min=W?500:100, chips=[500,1000,2000,5000,10000,20000].filter(v=>v<=ME.wallet), cfg=window.SOLCFG||{solUsd:150,ngnPerUsd:1500}, per=cfg.solUsd*cfg.ngnPerUsd;
+  const cfg=window.SOLCFG||{solUsd:150,ngnPerUsd:1500}, per=cfg.solUsd*cfg.ngnPerUsd, NG=cfg.ngnPerUsd, balUsd=Math.floor(ME.wallet/NG*100)/100, min=W?1:100, chips=(W?[1,5,10,25,50].filter(v=>v<=balUsd):[500,1000,2000,5000,10000,20000].filter(v=>v<=ME.wallet));
   const sub=W?'Sent to your wallet '+esc(ME.sol.address.slice(0,4))+'...'+esc(ME.sol.address.slice(-4))+' as devnet SOL at the demo rate (1 SOL = '+money(per)+'). Test coins, no real value.':'Sent through '+PG+'Paga to '+esc(ME.bank.name)+' ending '+esc(ME.bank.account.slice(-4))+'.';
-  sheet('<h2>'+(W?"Send to wallet":"Transfer to bank")+'</h2><p class="alede" id="wSub">'+sub+'</p>'+(W?'<div class="themeseg" id="tokSeg" style="margin-bottom:12px"><button data-t="SOL" aria-pressed="true">SOL</button><button data-t="USDC" aria-pressed="false">USDC</button></div>':'')+'<div class="card"><div class="row"><span>Available</span><b>'+money(ME.wallet)+'</b></div></div>'+
-    (W?'':'<div class="alede" id="wFee" style="margin:0 0 10px"></div>')+'<label for="wAmt" style="margin-top:0">Enter amount (₦)</label><input id="wAmt" type="number" inputmode="numeric" value="'+ME.wallet+'" min="'+min+'" max="'+ME.wallet+'">'+
+  sheet('<h2>'+(W?"Send to wallet":"Transfer to bank")+'</h2><p class="alede" id="wSub">'+sub+'</p>'+(W?'<div class="themeseg" id="tokSeg" style="margin-bottom:12px"><button data-t="SOL" aria-pressed="true">SOL</button><button data-t="USDC" aria-pressed="false">USDC</button></div>':'')+'<div class="card"><div class="row"><span>Available</span><b>'+(W?'$'+balUsd.toFixed(2)+' <small style="font-weight:400">('+money(ME.wallet)+')</small>':money(ME.wallet))+'</b></div></div>'+
+    (W?'':'<div class="alede" id="wFee" style="margin:0 0 10px"></div>')+'<label for="wAmt" style="margin-top:0">Enter amount ('+(W?'$':'₦')+')</label><input id="wAmt" type="number" inputmode="'+(W?'decimal':'numeric')+'" step="'+(W?'0.01':'1')+'" value="'+(W?balUsd:ME.wallet)+'" min="'+min+'" max="'+(W?balUsd:ME.wallet)+'">'+
     (W?'<div id="wSol" class="alede" style="margin-top:8px"></div>':'')+
-    (chips.length?'<div class="amtchips">'+chips.map(v=>'<button type="button" data-v="'+v+'">'+money(v)+'</button>').join("")+'</div>':'')+
+    (chips.length?'<div class="amtchips">'+chips.map(v=>'<button type="button" data-v="'+v+'">'+(W?'$'+v:money(v))+'</button>').join("")+'</div>':'')+
     '<div id="wErr2" style="color:var(--bad);font-size:14px;margin-top:10px"></div><button class="pill block abtn" id="wGo">'+(W?"Send to my wallet":"Send to my bank")+'</button><button class="pill outline block abtn" data-close>Cancel</button>',
-  ()=>{ const upd=()=>{ if(!W){ const n=+$("#wAmt").value||0, d=ME.wd||{bps:50,min:30,max:200,free:false}, fee=d.free?0:Math.min(d.max,Math.max(d.min,Math.round(n*d.bps/10000))); $("#wFee").textContent=n>=100?(d.free?"Free: your first bank transfer this month. The bank gets "+money(n)+".":"Fee "+money(fee)+" (0.5%, min "+money(d.min)+", max "+money(d.max)+"). The bank gets "+money(n-fee)+"."):(d.free?"Your first bank transfer each month is free.":"A small fee applies: 0.5%, min "+money(d.min)+", max "+money(d.max)+"."); return; } const n=+$("#wAmt").value||0; $("#wSol").textContent="You get about "+(tok==="USDC"?(n/cfg.ngnPerUsd).toFixed(2)+" USDC":(n/per).toFixed(4)+" SOL"); $("#wSub").innerHTML='Sent to your wallet '+esc(ME.sol.address.slice(0,4))+'...'+esc(ME.sol.address.slice(-4))+' as devnet '+tok+' at the demo rate ('+(tok==="USDC"?'1 USDC = '+money(cfg.ngnPerUsd):'1 SOL = '+money(per))+'). Test coins, no real value.'; };
+  ()=>{ const upd=()=>{ if(!W){ const n=+$("#wAmt").value||0, d=ME.wd||{bps:50,min:30,max:200,free:false}, fee=d.free?0:Math.min(d.max,Math.max(d.min,Math.round(n*d.bps/10000))); $("#wFee").textContent=n>=100?(d.free?"Free: your first bank transfer this month. The bank gets "+money(n)+".":"Fee "+money(fee)+" (0.5%, min "+money(d.min)+", max "+money(d.max)+"). The bank gets "+money(n-fee)+"."):(d.free?"Your first bank transfer each month is free.":"A small fee applies: 0.5%, min "+money(d.min)+", max "+money(d.max)+"."); return; } const n=(+$("#wAmt").value||0)*NG; $("#wSol").textContent="$"+(+$("#wAmt").value||0).toFixed(2)+" = "+money(Math.floor(n))+" from your balance. You get about "+(tok==="USDC"?(n/cfg.ngnPerUsd).toFixed(2)+" USDC":(n/per).toFixed(4)+" SOL"); $("#wSub").innerHTML='Sent to your wallet '+esc(ME.sol.address.slice(0,4))+'...'+esc(ME.sol.address.slice(-4))+' as devnet '+tok+' at the demo rate ('+(tok==="USDC"?'1 USDC = '+money(cfg.ngnPerUsd):'1 SOL = '+money(per))+'). Test coins, no real value.'; };
     $$("#tokSeg button").forEach(b=>b.onclick=()=>{ tok=b.dataset.t; $$("#tokSeg button").forEach(x=>x.setAttribute("aria-pressed",x===b)); upd(); });
     $$(".amtchips button").forEach(b=>b.onclick=()=>{ $("#wAmt").value=b.dataset.v; upd(); }); $("#wAmt").oninput=upd; upd();
-    $("#wGo").onclick=async()=>{ const amt=+$("#wAmt").value; if(!(amt>=min)) return $("#wErr2").textContent="Minimum transfer is ₦"+min;
+    $("#wGo").onclick=async()=>{ const entered=+$("#wAmt").value, amt=W?Math.floor(entered*NG):entered; if(!(entered>=min)) return $("#wErr2").textContent=W?"Minimum transfer is $1":"Minimum transfer is ₦"+min;
     if(amt>ME.wallet) return $("#wErr2").textContent="That is more than your balance";
     const otp=await askOtp("withdraw"); if(!otp) return;
     sheet('<div class="wdview">'+PLANE+'<h3>Processing...</h3><p>'+(W?"Sending to your wallet. This can take about 20 seconds.":"Your transfer is processing")+'</p></div>');
@@ -425,7 +425,7 @@ async function wdSheet(dest){
       ME=m; renderPortfolio(); seenSync();
       const last=(ME.receipts||[])[0], failed=W&&last&&/failed/i.test(last.title), waiting=W&&!failed&&!(last&&last.sig);
       if(failed) return sheet('<div class="wdview"><h3>Transfer did not go through</h3><p>Solana did not accept it. Your money is back in your balance.</p><button class="pill block abtn" id="wdRetry">Try again</button><button class="pill outline block abtn" data-close>Close</button></div>',()=>{ $("#wdRetry").onclick=()=>$("#pfWithdraw").click(); });
-      sheet('<div class="wdview">'+BADGE+'<h3>'+(waiting?"Sent":"Success!")+'</h3><p>'+(W?(waiting?money(amt)+' is on its way to your wallet. We will save a receipt when Solana confirms it.':money(amt)+' reached your wallet. Your receipt is saved.'):money(amt)+' is on its way to your bank. Your receipt is saved.')+'</p><button class="pill block abtn wdok" id="wdDone">Nice one!</button></div>',()=>{ $("#wdDone").onclick=closeSheet; });
+      sheet('<div class="wdview">'+BADGE+'<h3>'+(waiting?"Sent":"Success!")+'</h3><p>'+(W?(waiting?'$'+entered.toFixed(2)+' is on its way to your wallet. We will save a receipt when Solana confirms it.':'$'+entered.toFixed(2)+' reached your wallet. Your receipt is saved.'):money(amt)+' is on its way to your bank. Your receipt is saved.')+'</p><button class="pill block abtn wdok" id="wdDone">Nice one!</button></div>',()=>{ $("#wdDone").onclick=closeSheet; });
     }catch(e){
       sheet('<div class="wdview"><h3>Transfer did not go through</h3><p>'+esc(e.message)+'</p><button class="pill block abtn" id="wdRetry">Try again</button><button class="pill outline block abtn" data-close>Close</button></div>',()=>{ $("#wdRetry").onclick=()=>$("#pfWithdraw").click(); });
     } }; });
@@ -703,6 +703,54 @@ async function embFund(){
     walletFundSheet(prov);
   }catch(e){ toast(solErr(e)); }
 }
+
+/* ---------- send from my wallet to any Solana address (devnet, amounts in dollars) ---------- */
+const WOUT_MAX=500;   // dollars per send, devnet test coins
+async function walletSigner(){
+  const W=await import("https://esm.sh/@solana/web3.js@1.95.3"), conn=new W.Connection("https://api.devnet.solana.com","confirmed");
+  if(ME.emb&&ME.sol&&ME.sol.address===ME.emb.address&&Auth.embW){
+    const w=Auth.embW, pk=new W.PublicKey(ME.emb.address);
+    return {W,conn,pk,sign:async tx=>{ if(w.signTransaction){ const signed=await w.signTransaction(tx); return conn.sendRawTransaction(signed.serialize(),{skipPreflight:false}); } return w.sendTransaction(tx,conn); }};
+  }
+  const prov=walletProv(); if(!prov) throw new Error("Open AjoLabs in your Solana wallet's browser (Phantom, Solflare, Backpack...) to send from it.");
+  const r=await prov.connect(); const pk=new W.PublicKey((r&&r.publicKey?r.publicKey:prov.publicKey).toString());
+  if(ME.sol&&pk.toString()!==ME.sol.address) throw new Error("Use the wallet you connected: "+ME.sol.address.slice(0,4)+"..."+ME.sol.address.slice(-4));
+  return {W,conn,pk,sign:async tx=>{ if(prov.signTransaction){ const signed=await prov.signTransaction(tx); return conn.sendRawTransaction(signed.serialize(),{skipPreflight:false}); } const sent=await prov.signAndSendTransaction(tx); return sent.signature||sent; }};
+}
+async function walletOutSheet(){
+  if(!ME.sol) return toast("Connect or set up your wallet first (Settings)");
+  let cfg; try{ cfg=await api("/api/wallet/config"); }catch(e){ cfg={solUsd:150,ngnPerUsd:1500}; }
+  let tok="USDC";
+  sheet('<h2>Send from my wallet</h2><p class="alede">Send devnet test coins from your wallet to any Solana address. Amounts are in dollars. It cannot be undone, so check the address.</p><div class="themeseg" id="woTok" style="margin-bottom:12px"><button data-t="USDC" aria-pressed="true">USDC</button><button data-t="SOL" aria-pressed="false">SOL</button></div><label for="woAddr">Receiving address</label><input id="woAddr" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste Solana address"><label for="woAmt">Amount ($)</label><input id="woAmt" type="number" inputmode="decimal" step="0.01" placeholder="0.00"><div class="alede" id="woEst" style="margin-top:6px"></div><div id="woErr" style="color:var(--bad);font-size:14px;margin-top:10px"></div><button class="pill block abtn" id="woGo">Continue</button><button class="pill outline block abtn" data-close>Cancel</button>',()=>{
+    const est=()=>{ const u=+$("#woAmt").value||0; $("#woEst").textContent=u?(tok==="USDC"?u.toFixed(2)+" USDC":(u/cfg.solUsd).toFixed(4)+" SOL")+" will be sent. Max $"+WOUT_MAX+" per send.":"Max $"+WOUT_MAX+" per send. Test coins, no real value."; }; est(); $("#woAmt").oninput=est;
+    $$("#woTok button").forEach(b=>b.onclick=()=>{ tok=b.dataset.t; $$("#woTok button").forEach(x=>x.setAttribute("aria-pressed",x===b)); est(); });
+    $("#woGo").onclick=async()=>{ const err=$("#woErr"); err.textContent=""; const addr=$("#woAddr").value.trim(), usd=+$("#woAmt").value;
+      if(!(usd>=0.01)) return err.textContent="Enter an amount"; if(usd>WOUT_MAX) return err.textContent="The most you can send at once is $"+WOUT_MAX;
+      let W; try{ W=await import("https://esm.sh/@solana/web3.js@1.95.3"); const pk=new W.PublicKey(addr); if(!W.PublicKey.isOnCurve(pk.toBytes())) throw 0; }catch(e){ return err.textContent="That is not a valid wallet address"; }
+      if(ME.sol&&addr===ME.sol.address) return err.textContent="That is your own wallet address";
+      sheet('<h2>Check before sending</h2><div class="card"><div class="row"><span>Send</span><b>'+(tok==="USDC"?usd.toFixed(2)+' USDC':(usd/cfg.solUsd).toFixed(4)+' SOL')+' ($'+usd.toFixed(2)+')</b></div><div class="row" style="margin-top:8px"><span>To</span><b style="font-size:12px;word-break:break-all;text-align:right">'+esc(addr)+'</b></div></div><p class="alede" style="color:var(--bad)">If the address is wrong, the coins are lost. This is devnet test money.</p><div id="woErr2" style="color:var(--bad);font-size:14px;margin-top:10px"></div><button class="pill block abtn" id="woSend">Send now</button><button class="pill outline block abtn" data-close>Cancel</button>',()=>{
+        $("#woSend").onclick=async()=>{ const b=$("#woSend"); b.disabled=true; b.textContent="Approve and send..."; try{
+          const S=await walletSigner(), W2=S.W, from=S.pk, to=new W2.PublicKey(addr), tx=new W2.Transaction();
+          if(tok==="USDC"){ const T=await import("https://esm.sh/@solana/spl-token@0.4.8?deps=@solana/web3.js@1.95.3"), mint=new W2.PublicKey(cfg.usdcMint), src=T.getAssociatedTokenAddressSync(mint,from), dst=T.getAssociatedTokenAddressSync(mint,to,false);
+            tx.add(T.createAssociatedTokenAccountIdempotentInstruction(from,dst,to,mint), T.createTransferCheckedInstruction(src,mint,dst,from,Math.round(usd*1e6),6)); }
+          else tx.add(W2.SystemProgram.transfer({fromPubkey:from,toPubkey:to,lamports:Math.round(usd/cfg.solUsd*1e9)}));
+          tx.feePayer=from; tx.recentBlockhash=(await S.conn.getLatestBlockhash()).blockhash;
+          const sig=await S.sign(tx);
+          sheet('<div class="wdview">'+BADGE+'<h3>Sent</h3><p>$'+usd.toFixed(2)+' is on its way. <a href="https://explorer.solana.com/tx/'+encodeURIComponent(sig)+'?cluster=devnet" target="_blank" rel="noopener" style="color:var(--mint)">See it on Solana</a></p><button class="pill block abtn wdok" id="woDone">Done</button></div>',()=>{ $("#woDone").onclick=closeSheet; loadUsd(); });
+        }catch(e){ $("#woErr2").textContent=solErr(e); b.disabled=false; b.textContent="Send now"; } };
+      });
+    }; });
+}
+$("#pfUsdOut").onclick=walletOutSheet;
+
+/* ---------- export the sign-up wallet key (Privy shows it to the user, we never see it) ---------- */
+$("#pfExport").onclick=()=>{
+  if(!(ME&&ME.emb)) return toast("Your sign-up wallet is not ready yet. Sign in again.");
+  sheet('<h2>Export wallet key</h2><p class="alede" style="color:var(--bad)"><b>Anyone with this key can take everything in the wallet.</b> Never share it or type it into a website. AjoLabs cannot see it and cannot get it back for you.</p><p class="alede">Use it only to import this wallet into Phantom or another wallet app. We will email you a code first.</p><button class="pill block abtn" id="exGo">I understand, continue</button><button class="pill outline block abtn" data-close>Cancel</button>',()=>{
+    $("#exGo").onclick=async()=>{ const code=await askOtp("export"); if(!code) return;
+      try{ await api("/api/otp/check",{body:{purpose:"export",code}}); const fn=Auth.exportFn||(Auth.embW&&Auth.embW.export?Auth.embW.export.bind(Auth.embW):null); if(!fn) throw new Error("Export is not available right now. Sign in again and retry."); closeSheet(); await fn(); }
+      catch(e){ toast(e.message||"Could not export"); } }; });
+};
 function renderTag(){ const b=$("#pfTag"); if(!b||!ME) return;
   b.innerHTML=ME.tag?'<div class="ph"><div><h4>@'+esc(ME.tag)+'</h4><p>Your AjoLabs tag. Friends can send you money with it.</p></div><button class="pill" id="tagSend">Send</button></div>'
     :'<div class="ph"><div><h4>Claim your tag</h4><p>Pick a name like @finn. You can only pick once.</p></div><button class="pill" id="tagClaim">Claim</button></div>';

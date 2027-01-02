@@ -152,11 +152,12 @@ const server = http.createServer(async (req, res) => {
       if (m === 'POST' && p === '/api/account') return send(res, 200, await circle.account(uid));
       if ((paga.MODE === 'mock' || process.env.TEST_TOPUP === '1') && m === 'POST' && p === '/api/dev/simulate-fund') return send(res, 200, circle.fund(uid, (await json(req)).amount));
       if (m === 'POST' && p === '/api/otp/send') {
-        const pp = (await json(req)).purpose, purpose = pp === 'mandate' ? 'mandate' : pp === 'send' ? 'send' : 'withdraw', u = circle.getUser(uid), code = otp.create(uid, purpose);
+        const pp = (await json(req)).purpose, purpose = pp === 'mandate' ? 'mandate' : pp === 'send' ? 'send' : pp === 'export' ? 'export' : 'withdraw', u = circle.getUser(uid), code = otp.create(uid, purpose);
         const sent = await notify.otp(u, code, purpose);
         if (!sent && paga.MODE !== 'mock') throw new Error('Could not send the code to your email. Try again.');
         return send(res, 200, { sent, testCode: sent ? undefined : code, email: u.email && !u.email.startsWith('demo:') ? u.email : '' });   // in test mode with no email service, the code is shown on screen
       }
+      if (m === 'POST' && p === '/api/otp/check') { const b = await json(req); if (b.purpose !== 'export') throw new Error('Not allowed'); otp.verify(uid, 'export', b.code); return send(res, 200, { ok: true }); }
       if (m === 'POST' && p === '/api/withdraw') { const b = await json(req); otp.verify(uid, 'withdraw', b.otp); return send(res, 200, b.to === 'wallet' ? await circle.withdrawToWallet(uid, b.amount, b.token) : await circle.withdraw(uid, b.amount)); }
       if (m === 'GET' && p === '/api/circles') return send(res, 200, circle.mine(uid));
       if (m === 'POST' && p === '/api/circles') return send(res, 201, circle.status(circle.createCircle(await json(req), uid).id, uid));
