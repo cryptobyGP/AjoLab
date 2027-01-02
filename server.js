@@ -147,6 +147,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { me: circle.creditWallet(uid, b.signature, v.naira, v.lamports, v.usdc), naira: v.naira, token: v.token });
       }
       if (m === 'GET' && p === '/api/wallet/config') return send(res, 200, sol.config());
+      if (m === 'POST' && p === '/api/wallet/sent') return send(res, 200, await circle.walletSentReceipt(uid, (await json(req)).signature));
       if (m === 'POST' && p === '/api/wallet') { const b = await json(req); return send(res, 200, b.unlink ? circle.unlinkWallet(uid) : circle.linkWallet(uid, b.address, b.message, b.signature)); }
       if (m === 'POST' && p === '/api/mandate') { otp.verify(uid, 'mandate', (await json(req)).otp); return send(res, 200, await circle.startMandate(uid)); }
       if (m === 'POST' && p === '/api/account') return send(res, 200, await circle.account(uid));

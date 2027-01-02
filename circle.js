@@ -306,6 +306,36 @@ async function _withdrawToWallet(uid, amount, token) {
   for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, 2000)); const st = await sw.status(sig).catch(() => 'waiting'); if (st !== 'waiting') { await settleWalletOut(reference, st); break; } }
   save(); return pub(u);
 }
+
+// A receipt for coins the user sent out of their own wallet. The user signs that transfer in their wallet, so the record is built
+// only from what Solana says happened: it must have succeeded and the wallet that paid must be the user's own.
+async function walletSentReceipt(uid, signature) {
+  const sol = require('./sol'), u = getUser(uid), sig = String(signature || '');
+  if (!/^[1-9A-HJ-NP-Za-km-z]{60,100}$/.test(sig)) throw new Error('Not a valid transaction');
+  if (!u.sol) throw new Error('Connect a wallet first');
+  const key = 'ww-' + sig; if (db.refs[key]) return pub(u);
+  const tx = await sol.rpc('getTransaction', [sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]).catch(() => null);
+  if (!tx || !tx.meta) return Object.assign(pub(u), { pending: true });      // not confirmed yet: the app asks again
+  if (tx.meta.err) throw new Error('That transfer did not go through');
+  const keys = tx.transaction.message.accountKeys.map(k => k.pubkey || k);
+  if (keys[0] !== u.sol.address) throw new Error('That transfer was not sent from your wallet');
+  const mint = sol.config().usdcMint, me = u.sol.address, pre = tx.meta.preTokenBalances || [], post = tx.meta.postTokenBalances || [];
+  const bal = (list, owner) => list.filter(b => b.owner === owner && b.mint === mint).reduce((n, b) => n + Number(b.uiTokenAmount.amount), 0);
+  let token, amountTxt, usd, to = '';
+  const usdcOut = (bal(pre, me) - bal(post, me)) / 1e6;
+  if (usdcOut > 0) {
+    token = 'USDC'; usd = usdcOut; amountTxt = usdcOut.toFixed(2) + ' USDC';
+    const r = post.find(b => b.mint === mint && b.owner !== me && Number(b.uiTokenAmount.amount) > (pre.find(p => p.accountIndex === b.accountIndex) ? Number(pre.find(p => p.accountIndex === b.accountIndex).uiTokenAmount.amount) : 0)); to = r ? r.owner : '';
+  } else {
+    const lam = tx.meta.preBalances[0] - tx.meta.postBalances[0] - tx.meta.fee; if (!(lam > 0)) throw new Error('No coins left your wallet in that transfer');
+    token = 'SOL'; usd = lam / 1e9 * sol.config().solUsd; amountTxt = (lam / 1e9).toFixed(4) + ' SOL';
+    const ins = (tx.transaction.message.instructions || []).find(i => i.parsed && i.parsed.type === 'transfer' && i.parsed.info && i.parsed.info.destination); to = ins ? ins.parsed.info.destination : '';
+  }
+  db.refs[key] = { walletSent: true, uid, sig, at: Date.now() };
+  const short = to ? to.slice(0, 4) + '...' + to.slice(-4) : 'another wallet';
+  receipt(uid, { title: 'Sent from wallet', summary: `You sent ${amountTxt} (about $${usd.toFixed(2)}, devnet) from your wallet to ${short}.`, reference: 'ww-' + sig.slice(0, 12), kind: 'wallet-out', sig });
+  save(); return pub(u);
+}
 // Finish a wallet transfer once Solana has answered: tell the user, or give the money back if it failed.
 async function settleWalletOut(reference, st) {
   const r = db.refs[reference]; if (!r || !r.walletOut || r.done) return; r.done = true;
@@ -697,4 +727,4 @@ function creditWallet(uid, signature, naira, lamports, usdc = 0) {
 }
 function unlinkWallet(uid) { const u = getUser(uid); u.sol = null; save(); return pub_(u); }
 const pub_ = u => pub(u);
-module.exports = { announce, announceStatus, announceTargets, claimTag, tagLookup, sendToTag, sendFee, SEND, burnBalances, wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, cancelCircle, leaveCircle, skipTime, status, mine, preview };
+module.exports = { announce, announceStatus, announceTargets, claimTag, tagLookup, sendToTag, sendFee, SEND, burnBalances, wdFee, WD, payees, leaderboard, award, PTS, payMany, tip, tipTarget, feeStatus, claimFees, withdrawToWallet, walletSentReceipt, nowOf: now, deadline, graceEnd, remind, proofOf: cid => proof.publicChain(get(cid)), creditWallet, linkWallet, unlinkWallet, startMandate, mandateEvent, chargeDone, setAuto, autoTick, startCheckout, payoutResult, userByAccount, account, fund, payFromBalance, devFill, devPayOthers, upsertUser, profile, welcome, pub, getUser, withdraw, createCircle, joinCircle, requestPayment, markPaid, settle, cancelCircle, leaveCircle, skipTime, status, mine, preview };

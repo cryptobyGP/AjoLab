@@ -321,7 +321,7 @@ function renderPortfolio(){
   if(!ME) return;
   $("#pfBal").textContent=money(ME.wallet); renderMandate(); renderWallet();
   $("#pfNote").textContent=ME.wallet>0?"Ready to send to your bank.":"Fund it from your Paga account number. Payouts land here too.";
-  $("#pfWithdraw").disabled=!(ME.wallet>=100);
+  $("#pfWithdraw").disabled=!(ME.wallet>=100); $("#pfWithdrawW").disabled=!(ME.wallet>=1500);
   $("#circlesBody").innerHTML=circles.length?'<ul style="padding:0">'+circles.map(circleRow).join("")+'</ul>':'<p class="empty">No circles yet. Start one or join with an invite link.</p>';
   // next payout: the receiver amount for the next circle where this user has not been paid yet
   let next=0,note="Paid to your balance once everyone has paid.";
@@ -397,10 +397,8 @@ async function bankSheet(then){
 }
 const PLANE='<svg class="wdplane" viewBox="0 0 120 100" aria-hidden="true"><path d="M8 52 112 6 80 94 58 62z" fill="#1FA85F"/><path d="M58 62 112 6 66 70z" fill="#0E6B3A"/><path d="M58 62 66 70 60 90z" fill="#0A0C0E"/><path d="M4 70h18M12 82h14M2 58h12" stroke="#1FA85F" stroke-width="3" stroke-linecap="round" class="wdlines"/></svg>';
 const BADGE='<svg class="wdbadge" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6l11 8 13-2 6 12 12 6-2 13 8 11-8 11 2 13-12 6-6 12-13-2-11 8-11-8-13 2-6-12-12-6 2-13-8-11 8-11-2-13 12-6 6-12 13 2z" fill="#1FA85F" transform="translate(2 4)" opacity=".28"/><path d="M50 4l11 8 13-2 6 12 12 6-2 13 8 11-8 11 2 13-12 6-6 12-13-2-11 8-11-8-13 2-6-12-12-6 2-13-8-11 8-11-2-13 12-6 6-12 13 2z" fill="#1FA85F"/><path d="M30 52l14 14 27-30" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-$("#pfWithdraw").onclick=()=>{
-  if(ME.sol) return sheet('<h2>Send money out</h2><p class="alede">Where should it go?</p><button class="pill block abtn" id="toBank">To my bank</button><button class="pill outline block abtn" id="toWal">To my Solana wallet (SOL or USDC)</button><button class="pill outline block abtn" data-close>Cancel</button>',()=>{ $("#toBank").onclick=()=>wdSheet("bank"); $("#toWal").onclick=()=>wdSheet("wallet"); });
-  wdSheet("bank");
-};
+$("#pfWithdraw").onclick=()=>wdSheet("bank");
+$("#pfWithdrawW").onclick=()=>{ if(!ME.sol) return toast("Set up your wallet in Settings first"); wdSheet("wallet"); };
 async function wdSheet(dest){
   const W=dest==="wallet"; let tok="SOL"; if(W&&!window.SOLCFG){ try{ window.SOLCFG=await api("/api/wallet/config"); }catch(e){} }
   if(!W&&!ME.bank) return bankSheet(()=>wdSheet("bank"));
@@ -424,10 +422,10 @@ async function wdSheet(dest){
       const wait=Math.max(0,1600-(Date.now()-t0)); await new Promise(r=>setTimeout(r,wait));
       ME=m; renderPortfolio(); seenSync();
       const last=(ME.receipts||[])[0], failed=W&&last&&/failed/i.test(last.title), waiting=W&&!failed&&!(last&&last.sig);
-      if(failed) return sheet('<div class="wdview"><h3>Transfer did not go through</h3><p>Solana did not accept it. Your money is back in your balance.</p><button class="pill block abtn" id="wdRetry">Try again</button><button class="pill outline block abtn" data-close>Close</button></div>',()=>{ $("#wdRetry").onclick=()=>$("#pfWithdraw").click(); });
+      if(failed) return sheet('<div class="wdview"><h3>Transfer did not go through</h3><p>Solana did not accept it. Your money is back in your balance.</p><button class="pill block abtn" id="wdRetry">Try again</button><button class="pill outline block abtn" data-close>Close</button></div>',()=>{ $("#wdRetry").onclick=()=>wdSheet(dest); });
       sheet('<div class="wdview">'+BADGE+'<h3>'+(waiting?"Sent":"Success!")+'</h3><p>'+(W?(waiting?'$'+entered.toFixed(2)+' is on its way to your wallet. We will save a receipt when Solana confirms it.':'$'+entered.toFixed(2)+' reached your wallet. Your receipt is saved.'):money(amt)+' is on its way to your bank. Your receipt is saved.')+'</p><button class="pill block abtn wdok" id="wdDone">Nice one!</button></div>',()=>{ $("#wdDone").onclick=closeSheet; });
     }catch(e){
-      sheet('<div class="wdview"><h3>Transfer did not go through</h3><p>'+esc(e.message)+'</p><button class="pill block abtn" id="wdRetry">Try again</button><button class="pill outline block abtn" data-close>Close</button></div>',()=>{ $("#wdRetry").onclick=()=>$("#pfWithdraw").click(); });
+      sheet('<div class="wdview"><h3>Transfer did not go through</h3><p>'+esc(e.message)+'</p><button class="pill block abtn" id="wdRetry">Try again</button><button class="pill outline block abtn" data-close>Close</button></div>',()=>{ $("#wdRetry").onclick=()=>wdSheet(dest); });
     } }; });
 }
 // Ask for a 6-digit code sent to the user's email. Resolves with the code, or null if cancelled.
@@ -737,6 +735,7 @@ async function walletOutSheet(){
           tx.feePayer=from; tx.recentBlockhash=(await S.conn.getLatestBlockhash()).blockhash;
           const sig=await S.sign(tx);
           sheet('<div class="wdview">'+BADGE+'<h3>Sent</h3><p>$'+usd.toFixed(2)+' is on its way. <a href="https://explorer.solana.com/tx/'+encodeURIComponent(sig)+'?cluster=devnet" target="_blank" rel="noopener" style="color:var(--mint)">See it on Solana</a></p><button class="pill block abtn wdok" id="woDone">Done</button></div>',()=>{ $("#woDone").onclick=closeSheet; loadUsd(); });
+          try{ for(let i=0;i<20;i++){ const r=await api("/api/wallet/sent",{body:{signature:sig}}); if(!r.pending){ ME=r; renderPortfolio(); seenSync(); break; } await new Promise(z=>setTimeout(z,2000)); } }catch(e){}
         }catch(e){ $("#woErr2").textContent=solErr(e); b.disabled=false; b.textContent="Send now"; } };
       });
     }; });
