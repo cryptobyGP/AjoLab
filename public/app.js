@@ -614,7 +614,7 @@ async function fundSheet(need){
   let acc,accErr;
   try{ acc=(await api("/api/account",{body:{}})).account; }catch(e){ accErr=e.message; acc=null; }
   const chk='<label for="cAmt">Amount (₦)</label><input id="cAmt" type="number" inputmode="numeric" value="'+(need||5000)+'"><button class="pill block abtn" id="cPay">Pay with '+PG+'Paga Checkout</button>';
-  if(!acc){ return sheet('<h2>Fund your balance</h2><p class="alede">Your Paga account number is not ready ('+esc(accErr)+'). You can still fund with checkout.</p>'+chk+(MOCK||CONFIG.topup?'<label for="fAmt">Test money (sandbox only, no real naira)</label><input id="fAmt" type="number" inputmode="numeric" value="'+(need||5000)+'"><button class="pill outline block abtn" id="fDemo">Add test money</button>':"")+(ME.sol?'<button class="pill outline block abtn" id="fWal">Fund with Solana wallet</button>':"")+'<button class="pill outline block abtn" data-close>Close</button>',()=>{ $("#cPay").onclick=checkout; wireDemo(); if($("#fWal")) $("#fWal").onclick=walletFundSheet; }); }
+  if(!acc){ return sheet('<h2>Fund your balance</h2><p class="alede">Your Paga account number is not ready ('+esc(accErr)+'). You can still fund with checkout.</p>'+chk+(MOCK||CONFIG.topup?'<label for="fAmt">Test money (sandbox only, no real naira)</label><input id="fAmt" type="number" inputmode="numeric" value="'+(need||5000)+'"><button class="pill outline block abtn" id="fDemo">Add test money</button>':"")+(ME.sol?'<button class="pill outline block abtn" id="fWal">Fund with Solana wallet</button>':"")+'<button class="pill outline block abtn" data-close>Close</button>',()=>{ $("#cPay").onclick=checkout; wireDemo(); if($("#fWal")) $("#fWal").onclick=fundFromWallet; }); }
   sheet('<h2>Fund your balance</h2><p class="alede">'+(need?"You need "+money(need)+" more. ":"")+'Send naira from any bank app to your own '+PG+'Paga account below. It shows in your balance once Paga confirms it.</p>'+
     '<div class="card"><div class="row"><span>Account number</span><b id="fAcc" style="font-size:22px;letter-spacing:1px">'+esc(acc.number)+'</b></div><div class="row" style="margin-top:10px"><span>Bank</span><b>'+esc(acc.bank)+'</b></div><div class="row" style="margin-top:10px"><span>Account name</span><b>'+esc(acc.name)+'</b></div></div>'+
     '<button class="pill block abtn" id="fCopy">Copy account number</button>'+'<p class="alede" style="margin-top:14px">Or pay by card or transfer on Paga Checkout:</p>'+chk+
@@ -622,7 +622,7 @@ async function fundSheet(need){
     (ME.sol?'<button class="pill outline block abtn" id="fWal">Fund with Solana wallet</button>':"")+
     '<button class="pill outline block abtn" data-close>Close</button>',
   ()=>{
-    $("#cPay").onclick=checkout; if($("#fWal")) $("#fWal").onclick=walletFundSheet;
+    $("#cPay").onclick=checkout; if($("#fWal")) $("#fWal").onclick=fundFromWallet;
     $("#fCopy").onclick=()=>{ (navigator.clipboard?navigator.clipboard.writeText(acc.number):Promise.reject()).then(()=>toast("Account number copied"),()=>toast("Long-press the number to copy")); };
     wireDemo();
   });
@@ -670,6 +670,8 @@ async function solPay(cfg,token,amount,status,provIn){
   throw new Error("Still confirming. Check your balance in a minute.");
 }
 const solErr=e=>/reject|denied|cancel/i.test(e.message||"")?"Wallet request cancelled":(/insufficient|0x1|debit an account|could not find account|invalid account/i.test(e.message||"")?"Not enough devnet funds in this wallet. Free test SOL: faucet.solana.com. Free test USDC: faucet.circle.com (choose Solana Devnet).":(e.message||"Wallet payment failed"));
+// The sign-up wallet signs inside AjoLabs; a wallet connected from Phantom and others signs in its own app.
+function fundFromWallet(){ if(ME.emb&&(!ME.sol||ME.sol.address===ME.emb.address)) embFund(); else walletFundSheet(); }
 async function walletFundSheet(provIn){
   if(provIn&&provIn.type==='click') provIn=null;
   let cfg; try{ cfg=await api("/api/wallet/config"); }catch(e){ return toast(e.message); }
